@@ -219,6 +219,7 @@ fun KitchenPane(
     var adding by rememberSaveable { mutableStateOf<String?>(null) } // "menu" | "web" | "paste"
     var menuOpen by remember { mutableStateOf(false) }
     var reminders by remember { mutableStateOf(false) }
+    var sameRecipe by remember { mutableStateOf<Pair<RecipeDraft, com.jurisgames.olla.core.RecipeItem>?>(null) }
     val shopping = remember(node, env.version, list.id) { runCatching { node.shopping(list.id) }.getOrDefault(emptyList()) }
     keyAdd?.value?.let { k -> LaunchedEffect(k) { if (tab == "recipes") adding = "menu" else KitchenKeys.key = "new-$tab"; keyAdd.value = null } }
     // Esc and Ctrl+F outside the editor (the editor takes Esc and Ctrl+S itself) (U-O13)
@@ -250,10 +251,33 @@ fun KitchenPane(
         androidx.compose.runtime.CompositionLocalProvider(LocalBack provides env.backHandler) {
             RecipeEditor(d, isNew = id == null, restored = restored, onChange = { Drafts.save(node.dataDir(), list.id, id, it) },
                 onCancel = { Drafts.clear(node.dataDir(), list.id); editing = null; restored = false }) { saved ->
-                runCatching { node.setRecipe(list.id, id, saved) }
+                // a new recipe whose name is already here: asked before a second copy is made (APP-RULE 296)
+                val twin = if (id == null) runCatching { node.recipes(list.id) }.getOrDefault(emptyList()).firstOrNull { sameName(it.name, saved.name) } else null
+                if (twin != null) sameRecipe = saved to twin
+                else runCatching { node.setRecipe(list.id, id, saved) }
                     .onSuccess { newId -> Drafts.clear(node.dataDir(), list.id); editing = null; restored = false; openId = newId; env.changed() }
                     .onFailure { say(userError(it, tr("Couldn't save. Try again."))) }
             }
+        }
+        sameRecipe?.let { (saved, twin) ->
+            AlertDialog(
+                onDismissRequest = { sameRecipe = null },
+                title = { Text(tr("Already in this kitchen?")) },
+                text = { Text(tr("“{name}” is already here. Two people often save the same recipe.", "name" to twin.name)) },
+                confirmButton = {
+                    TextButton(onClick = {
+                        sameRecipe = null
+                        runCatching { node.setRecipe(list.id, null, saved) }
+                            .onSuccess { newId -> Drafts.clear(node.dataDir(), list.id); editing = null; restored = false; openId = newId; env.changed() }
+                            .onFailure { say(userError(it, tr("Couldn't save. Try again."))) }
+                    }, modifier = Modifier.testTag("sameSaveAnother")) { Text(tr("Save another one")) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { sameRecipe = null; Drafts.clear(node.dataDir(), list.id); editing = null; restored = false; openId = twin.id }, modifier = Modifier.testTag("sameOpen")) {
+                        Text(tr("Open the one here"))
+                    }
+                },
+            )
         }
         return
     }
@@ -289,7 +313,7 @@ fun KitchenPane(
                     item(tr("Color and icon"), "styleOpen", listMenu.style)
                     env.onExport?.let { ex ->
                         item(tr("Export the recipes (JSON, not encrypted)"), "exportJson") {
-                            runCatching { ex(com.jurisgames.olla.core.exportFileStem("Olla " + list.name) + ".json", "application/json", node.recipesExportJson(list.id).toByteArray(Charsets.UTF_8)) }
+                            runCatching { ex(com.jurisgames.olla.core.exportFileStem("Olla " + list.name + " " + java.time.LocalDate.now()) + ".json", "application/json", node.recipesExportJson(list.id).toByteArray(Charsets.UTF_8)) }
                         }
                     }
                     env.onImport?.let { im ->
@@ -1151,4 +1175,10 @@ private fun ToListSheet(env: Env, list: ListItem, r: RecipeItem, base: Long, wan
 /** Keyboard requests from the window (Esc, Ctrl+F/S/N) to whichever part of the kitchen takes them (U-O13). */
 object KitchenKeys {
     var key by mutableStateOf<String?>(null)
+}
+
+/** Two recipe names are the same one: case, accents and spaces ignored ("Flan de la abuela" = "flan de la ABUELA"). */
+fun sameName(a: String, b: String): Boolean {
+    fun f(x: String) = java.text.Normalizer.normalize(x.trim().lowercase(), java.text.Normalizer.Form.NFD).replace(Regex("\\p{Mn}+"), "").replace(Regex("\\s+"), " ")
+    return f(a).isNotEmpty() && f(a) == f(b)
 }

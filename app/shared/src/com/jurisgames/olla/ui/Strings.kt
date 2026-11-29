@@ -485,4 +485,8 @@ val ES: Map<String, String> = mapOf(
     "Copied. Paste it in WhatsApp, an email or any chat." to "Copiado. Pegalo en WhatsApp, un email o cualquier chat.",
     "added" to "agregó",
     "bought" to "compró",
+    "Already in this kitchen?" to "¿Ya está en esta cocina?",
+    "“{name}” is already here. Two people often save the same recipe." to "“{name}” ya está acá. Es común que dos personas guarden la misma receta.",
+    "Save another one" to "Guardar otra",
+    "Open the one here" to "Abrir la que está",
 )
