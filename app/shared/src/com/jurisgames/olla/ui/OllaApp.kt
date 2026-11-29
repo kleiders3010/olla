@@ -200,6 +200,7 @@ private fun Home(env: Env, openedCode: String?) {
         mutableStateOf(if (opened == null) null else if (opened.contains("/link")) Dialog.LinkThis else Dialog.Join)
     }
     var invite by remember { mutableStateOf<Pair<String, InviteInfo>?>(null) }
+    var askShare by remember { mutableStateOf<ListItem?>(null) }
 
     fun share(l: ListItem) {
         runCatching {
@@ -249,7 +250,12 @@ private fun Home(env: Env, openedCode: String?) {
         deleted = { dialog = Dialog.Deleted },
     )
     val listMenu = ListActions(
-        share = { current?.let(::share) },
+        share = {
+            current?.let { l ->
+                // a kitchen still on this device alone asks first: sharing can't be taken back (U-O8, APP-RULE 145)
+                if (node.groups().find { it.id == l.groupId }?.personal == false) share(l) else askShare = l
+            }
+        },
         rename = { dialog = Dialog.Rename },
         style = { dialog = Dialog.Style },
         undo = { dialog = Dialog.Undo },
@@ -257,9 +263,13 @@ private fun Home(env: Env, openedCode: String?) {
     )
 
     val keys = Modifier.onPreviewKeyEvent { e ->
+        // Esc: back one level in the kitchen (U-O13); not taken, so text fields and menus still get it
+        if (e.type == KeyEventType.KeyDown && e.key == Key.Escape && dialog == null && current != null) { KitchenKeys.key = "back"; return@onPreviewKeyEvent false }
         if (e.type != KeyEventType.KeyDown || !e.isCtrlPressed) return@onPreviewKeyEvent false
-        // Ctrl+N a new recipe, Ctrl+, Settings, Ctrl+Z the Undo on screen, Ctrl+1..9 a kitchen.
+        // Ctrl+N new (per tab), Ctrl+F find a recipe, Ctrl+S save the recipe, Ctrl+, Settings, Ctrl+Z the Undo on screen, Ctrl+1..9 a kitchen.
         when (e.key) {
+            Key.F -> { if (current != null && dialog == null) KitchenKeys.key = "find"; return@onPreviewKeyEvent current != null }
+            Key.S -> { if (current != null && dialog == null) KitchenKeys.key = "save"; return@onPreviewKeyEvent current != null }
             Key.N -> { if (current != null && dialog == null) keyAdd.value = "new"; return@onPreviewKeyEvent current != null }
             Key.Comma -> { dialog = Dialog.Settings; return@onPreviewKeyEvent true }
             Key.Z -> return@onPreviewKeyEvent snackbar.currentSnackbarData?.takeIf { it.visuals.actionLabel != null }?.let { it.performAction(); true } ?: false
@@ -365,7 +375,21 @@ private fun Home(env: Env, openedCode: String?) {
             dismissButton = { TextButton(onClick = { confirmDelete = null }, modifier = Modifier.testTag("deleteCancel")) { Text(tr("Cancel")) } },
         )
     }
-    invite?.let { (name, info) -> CodeDialog(tr("Invite to {name}", "name" to name), tr("Anyone with this link or code can open this kitchen and join, until it expires. Share it only with the people you invite."), info, env.onShare, node) { invite = null } }
+    invite?.let { (name, info) ->
+        val who = runCatching { node.displayName() }.getOrDefault("").trim()
+        val withWords = env.onShare?.let { sh -> { link: String -> sh(inviteText(who, name, link)) } }
+        CodeDialog(tr("Invite to {name}", "name" to name), tr("Anyone with this link or code can open this kitchen and join, until it expires. Share it only with the people you invite."), info, withWords, node) { invite = null }
+    }
+    askShare?.let { l ->
+        AlertDialog(
+            onDismissRequest = { askShare = null },
+            title = { Text(tr("Share “{name}” with your family?", "name" to l.name)) },
+            text = { Text(tr("The people you invite see and change the recipes, the week's plan and the shopping list from their own phones. No account. Once shared, the kitchen stays shared.")) },
+            confirmButton = { TextButton(onClick = { askShare = null; share(l) }, modifier = Modifier.testTag("shareGo")) { Text(tr("Create invite")) } },
+            dismissButton = { TextButton(onClick = { askShare = null }) { Text(tr("Cancel")) } },
+            modifier = Modifier.testTag("shareAsk"),
+        )
+    }
 }
 
 class MenuActions(val join: () -> Unit, val linkThis: () -> Unit, val linkCode: () -> Unit, val settings: () -> Unit, val feedback: () -> Unit, val devices: () -> Unit = {}, val deleted: () -> Unit = {})
@@ -403,6 +427,15 @@ private fun MenuPanel(env: Env, a: MenuActions, compact: Boolean, kitchens: (@Co
     val devices = remember(node, env.version) { node.devices() }
     val isLinking = remember(node, env.version) { node.isLinking() }
     val pristine = remember(node, env.version) { node.isPristine() }
+    var askRestore by remember { mutableStateOf(false) }
+    if (askRestore) AlertDialog(
+        onDismissRequest = { askRestore = false },
+        title = { Text(tr("Add a backup's recipes?")) },
+        text = { Text(tr("This device already has a kitchen. Restoring adds the backup's recipes to it. The backup's week plans and shopping lists aren't added, and a shared kitchen is joined again with an invite.")) },
+        confirmButton = { TextButton(onClick = { askRestore = false; env.onRestore?.invoke() }, modifier = Modifier.testTag("restoreGo")) { Text(tr("Choose the backup file")) } },
+        dismissButton = { TextButton(onClick = { askRestore = false }) { Text(tr("Cancel")) } },
+        modifier = Modifier.testTag("restoreAsk"),
+    )
     Column(Modifier.padding(vertical = 8.dp)) {
         if (!compact) Text("Olla", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = 20.dp, top = 12.dp, bottom = 8.dp))
         // a phone makes and switches kitchens here too (the desktop has them in its sidebar; Hoy U-H6)
@@ -425,7 +458,7 @@ private fun MenuPanel(env: Env, a: MenuActions, compact: Boolean, kitchens: (@Co
         if (devices.size > 1) MenuRow(tr("Your devices ({n})", "n" to devices.size), "devices", a.devices)
         // APP-RULE 273: Restore always; on a device in use it adds the backup's recipes to the kitchens here
         if (env.onSaveBackup != null && !pristine) MenuRow(tr("Save a backup file"), "saveBackup", env.onSaveBackup)
-        if (env.onRestore != null) MenuRow(tr("Restore from a backup file"), "restore", env.onRestore)
+        if (env.onRestore != null) MenuRow(tr("Restore from a backup file"), "restore") { if (pristine) env.onRestore?.invoke() else askRestore = true }
         if (remember(node, env.version) { node.deletedKitchens().isNotEmpty() }) MenuRow(tr("Deleted kitchens"), "deletedKitchens", a.deleted)
         MenuRow(tr("Settings"), "settingsOpen", a.settings)
         // in the menu itself, not only inside Settings (Kleider, 2026-11-21: "Make sure users always have an easy way to give feedback or report bugs on ALL our apps")
@@ -685,3 +718,8 @@ private fun LinkThisDialog(env: Env, fromLink: Boolean, scope: CoroutineScope, o
         },
     )
 }
+
+/** What goes with an invite link (APP-RULE 259): who sends it and what Olla is. */
+fun inviteText(who: String, kitchen: String, link: String): String =
+    if (who.isNotEmpty()) tr("{who} invited you to “{name}” on Olla, the family's recipes, meal plan and shopping list (free, no account): {link}", "who" to who, "name" to kitchen, "link" to link)
+    else tr("You're invited to “{name}” on Olla, the family's recipes, meal plan and shopping list (free, no account): {link}", "name" to kitchen, "link" to link)

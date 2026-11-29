@@ -45,6 +45,14 @@ class MainActivity : ComponentActivity() {
         com.jurisgames.olla.ui.CookHooks.keepScreenOn = { on ->
             runOnUiThread { if (on) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
         }
+        // "40 min" in a step: a timer in the phone's clock app, set without leaving Olla (U-O12); false = Olla counts down itself
+        com.jurisgames.olla.ui.CookHooks.timer = { label, seconds ->
+            val i = Intent(android.provider.AlarmClock.ACTION_SET_TIMER)
+                .putExtra(android.provider.AlarmClock.EXTRA_LENGTH, seconds)
+                .putExtra(android.provider.AlarmClock.EXTRA_MESSAGE, label)
+                .putExtra(android.provider.AlarmClock.EXTRA_SKIP_UI, true)
+            runCatching { startActivity(i) }.isSuccess
+        }
         QrScanner.prepare(this) // play: fetch Google's scanner module before anyone taps Scan
         com.jurisgames.olla.ui.PhoneHooks.onRemindersChanged = { Reminders.schedule(this) }
         com.jurisgames.olla.ui.PhoneHooks.notificationsEnabled = { getSystemService(android.app.NotificationManager::class.java).areNotificationsEnabled() }

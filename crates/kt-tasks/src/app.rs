@@ -500,7 +500,7 @@ impl App {
             if recipes.is_empty() {
                 continue;
             }
-            let name = if name.trim().is_empty() { "Kitchen".to_string() } else { name };
+            let name = if name.trim().is_empty() { "Olla".to_string() } else { name }; // "Olla" reads the same in both languages (U-O9)
             let list = match self.lists().into_iter().find(|l| l.name.trim().eq_ignore_ascii_case(name.trim())) {
                 Some(l) => l,
                 None => {

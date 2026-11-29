@@ -120,6 +120,15 @@ fun main(args: Array<String>) {
         }
         var visible by remember { mutableStateOf(!background) }
         val trayState = androidx.compose.ui.window.rememberTrayState()
+        // the first close says where Olla went and that it starts with the computer (U-O13, APP-RULE 277; a file marks it said)
+        val closedOnce = File(node.dataDir(), "ui-closed-once")
+        androidx.compose.runtime.DisposableEffect(Unit) {
+            com.jurisgames.olla.ui.CookHooks.timeUp = { label ->
+                trayState.sendNotification(androidx.compose.ui.window.Notification("Olla", tr("Time's up: {what}", "what" to label), androidx.compose.ui.window.Notification.Type.Info))
+                java.awt.Toolkit.getDefaultToolkit().beep()
+            }
+            onDispose { com.jurisgames.olla.ui.CookHooks.timeUp = null }
+        }
         var update by remember { mutableStateOf<com.jurisgames.olla.core.UpdateItem?>(null) }
         androidx.compose.runtime.LaunchedEffect(Unit) {
             val channel = if (System.getProperty("os.name").lowercase().contains("win")) "windows" else "linux"
@@ -152,8 +161,16 @@ fun main(args: Array<String>) {
         )
         // Closing the window: stay in the tray and keep syncing, unless background sync is off.
         Window(onCloseRequest = {
-            if (node.settings().syncInBackground) visible = false else quit()
-        }, visible = visible, title = "Olla") {
+            if (node.settings().syncInBackground) {
+                visible = false
+                if (!closedOnce.exists()) {
+                    runCatching { closedOnce.writeText("1") }
+                    trayState.sendNotification(androidx.compose.ui.window.Notification("Olla",
+                        tr("Olla keeps syncing from the tray and starts with the computer. Quit it from the tray icon; change this in Settings."),
+                        androidx.compose.ui.window.Notification.Type.Info))
+                }
+            } else quit()
+        }, visible = visible, title = "Olla", icon = TrayIcon) {
             val required = remember(node) {
                 val channel = if (System.getProperty("os.name").lowercase().contains("win")) "windows" else "linux"
                 runCatching { node.requiredUpdate(VERSION_CODE, channel) }.getOrNull()
@@ -167,8 +184,9 @@ fun main(args: Array<String>) {
             }, update = update, onUpdate = { link ->
                 runCatching { java.awt.Desktop.getDesktop().browse(java.net.URI(link)) }
             }, onSettings = { Autostart.apply(it.startWithComputer ?: true) }, onShare = { link ->
-                // Desktop: onto the clipboard, ready to paste into any chat.
+                // Desktop: onto the clipboard, ready to paste into any chat, and it says so (U-O13)
                 java.awt.Toolkit.getDefaultToolkit().systemClipboard.setContents(java.awt.datatransfer.StringSelection(link), null)
+                com.jurisgames.olla.ui.Notice.text = tr("Copied. Paste it in WhatsApp, an email or any chat.")
             }, onRestore = {
                 val dialog = FileDialog(null as Frame?, tr("Restore from a backup file"), FileDialog.LOAD).apply { isVisible = true }
                 val file = dialog.file?.let { File(dialog.directory, it) }

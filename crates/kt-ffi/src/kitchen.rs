@@ -221,15 +221,16 @@ impl KtNode {
     }
 
     /// Download a recipe page and read its recipe (never through our servers: this device asks the site). Off the UI
-    /// thread: up to 20 s. Errors: "not a web address", "couldn't open that page", "no recipe found on that page".
+    /// thread: up to 20 s. Errors: "not a web address", "no connection", "the site refused", "couldn't open that
+    /// page" (not found, or not a page), "no recipe found on that page".
     pub fn recipe_from_url(&self, url: String) -> Result<RecipeDraft, KtError> {
         let u = url.trim().to_string();
         let low = u.to_ascii_lowercase();
         if !(low.starts_with("https://") || low.starts_with("http://")) || u.contains(char::is_whitespace) {
             return Err(fail("not a web address"));
         }
-        let html = self.rt.block_on(async {
-            let client = kt_net::http::client(Duration::from_secs(20))?;
+        let html: Result<Vec<u8>, &str> = self.rt.block_on(async {
+            let client = kt_net::http::client(Duration::from_secs(20)).ok_or("couldn't open that page")?;
             let resp = client
                 .get(&u)
                 .header("User-Agent", "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36 Olla/1.0")
@@ -237,13 +238,17 @@ impl KtNode {
                 .header("Accept-Language", "es,en;q=0.8")
                 .send()
                 .await
-                .ok()?;
-            if !resp.status().is_success() {
-                return None;
+                .map_err(|e| if e.is_connect() || e.is_timeout() { "no connection" } else { "couldn't open that page" })?;
+            let code = resp.status().as_u16();
+            if matches!(code, 401 | 403 | 429 | 451) || (code == 503 && resp.headers().contains_key("cf-mitigated")) {
+                return Err("the site refused");
             }
-            kt_net::http::bytes_capped(resp, recipe_page::MAX_PAGE).await
+            if !resp.status().is_success() {
+                return Err("couldn't open that page");
+            }
+            kt_net::http::bytes_capped(resp, recipe_page::MAX_PAGE).await.ok_or("couldn't open that page")
         });
-        let html = html.ok_or_else(|| fail("couldn't open that page"))?;
+        let html = html.map_err(fail)?;
         recipe_page::from_html(&String::from_utf8_lossy(&html), &u).map(draft_of).ok_or_else(|| fail("no recipe found on that page"))
     }
 
@@ -316,6 +321,12 @@ impl KtNode {
     /// A recipe's ingredients for `serves` (0 = as written). Returns how many lines were added.
     pub fn add_recipe_to_list(&self, list_id: String, recipe_id: String, serves: i64) -> Result<u32, KtError> {
         self.kedit(&list_id, |doc| k::add_recipe_to_list(doc, &recipe_id, serves, now_ms())).map(|n| n as u32)
+    }
+
+    /// Chosen lines of a recipe (already scaled; staples left out by the person) onto the list, counted as that
+    /// recipe's (amounts from other recipes add up; the same recipe again adds nothing). Returns how many were added.
+    pub fn add_lines_for_recipe(&self, list_id: String, recipe_id: String, lines: Vec<String>) -> Result<u32, KtError> {
+        self.kedit(&list_id, |doc| k::add_items(doc, &lines, &recipe_id, now_ms())).map(|n| n as u32)
     }
 
     /// Every planned recipe from `from` to `to`, each for its planned servings. Returns how many lines were added.

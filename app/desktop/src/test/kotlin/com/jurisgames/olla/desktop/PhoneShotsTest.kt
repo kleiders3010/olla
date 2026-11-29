@@ -111,5 +111,6 @@ class PhoneShotsTest {
     }
 
     // sideways-scrolling rows each screen may have (open-ended lists only, APP-RULES 196)
-    private val OPEN_LISTS = mapOf<String, Int>()
+    // U-O19: the recipe tags are one sideways-scrolling row
+    private val OPEN_LISTS = mapOf("1-recipes" to 1)
 }

@@ -58,10 +58,14 @@ class DesktopKitchenFlowTest {
         rule.onNode(hasTestTag("servesWant") and hasText("8")).assertExists() // pinned: 4 + 4 taps
         rule.onAllNodes(hasText("3 cups lentils", substring = true), useUnmergedTree = true).fetchSemanticsNodes().let { check(it.isNotEmpty()) { "the amounts doubled on screen" } } // pinned: 1 1/2 x 2
         rule.onNodeWithTag("toList").performClick()
+        waitTag("toListGo") // U-O5: the lines to add, all ticked
+        rule.onNodeWithTag("toListGo").performClick()
         rule.waitUntil(5_000) { n.shopping(l.id).size == 2 }
         check(n.shopping(l.id).map { it.name }.toSet() == setOf("3 cups lentils", "4 carrots")) { n.shopping(l.id).toString() } // pinned: doubled on the list too
         // the same recipe again adds nothing new (never twice while still to buy)
         rule.onNodeWithTag("toList").performClick()
+        waitTag("toListGo")
+        rule.onNodeWithTag("toListGo").performClick()
         rule.waitForIdle()
         check(n.shopping(l.id).size == 2) { "added twice: ${n.shopping(l.id)}" }
         rule.onNodeWithTag("recipeBack").performClick()

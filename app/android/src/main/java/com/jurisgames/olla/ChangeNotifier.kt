@@ -29,7 +29,7 @@ object ChangeNotifier {
         if (changes.isEmpty()) return
         if (Build.VERSION.SDK_INT >= 33 && ctx.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
         val nm = ctx.getSystemService(NotificationManager::class.java)
-        nm.createNotificationChannel(NotificationChannel(CHANNEL, tr("Changes by others"), NotificationManager.IMPORTANCE_DEFAULT))
+        nm.createNotificationChannel(NotificationChannel(CHANNEL, tr("The family's changes"), NotificationManager.IMPORTANCE_DEFAULT))
         val open = PendingIntent.getActivity(ctx, 0, Intent(ctx, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         // One per list; joins one per group.
         for ((key, cs) in changes.groupBy { it.listId.ifEmpty { "group:" + it.groupName } }) {
@@ -52,7 +52,6 @@ object ChangeNotifier {
     /**
      * Our own joins that finished in the background (the code was still being looked for,
      * or a member's device had to let us in), and codes given up on after a day.
-     * Placeholder wording (UX pending).
      */
     fun joined(ctx: Context, groups: List<String>, gaveUp: Int) {
         if (groups.isEmpty() && gaveUp == 0) return
@@ -65,7 +64,7 @@ object ChangeNotifier {
             .setContentTitle(title).setContentText(text)
             .setVisibility(Notification.VISIBILITY_PRIVATE).setPublicVersion(hidden(ctx, JOINS))
             .setContentIntent(open).setAutoCancel(true).build())
-        for (g in groups) post(("joined:" + g).hashCode(), tr("You're in {group}", "group" to g), tr("Its homes are on this phone now."))
+        for (g in groups) post(("joined:" + g).hashCode(), tr("You're in {group}", "group" to g), tr("Your family's kitchen is on this phone now."))
         if (gaveUp > 0) post("gave-up".hashCode(), tr("Couldn't find that invite"), tr("Check the code with the person who sent it, or ask for a new one."))
     }
 
@@ -82,7 +81,7 @@ object ChangeNotifier {
             listOfNotNull(
                 logged.takeIf { it.isNotEmpty() }?.let { es -> name + ": " + es.map { it.title }.distinct().joinToString(", ") },
                 rest.takeIf { it.isNotEmpty() }?.let { rs -> name + " " + rs.groupBy { it.kind }.entries.joinToString(tr(" and ")) { (kind, ys) ->
-                    if (kind == "joined") tr("joined") else tr(kind) + " " + ys.joinToString(", ") { it.title } } },
+                    if (kind == "joined") tr("joined") else tr(if (kind == "completed") "bought" else kind) + " " + ys.joinToString(", ") { it.title } } },
             ).joinToString("; ")
         }
 }

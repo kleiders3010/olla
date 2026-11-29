@@ -50,7 +50,7 @@ fun BackupPasswordDialog(node: KtNode, onClose: () -> Unit) {
         scope.launch {
             val failed = withContext(Dispatchers.IO) { runCatching { node.setBackupPassword(value) }.exceptionOrNull() }
             busy = false
-            if (failed == null) onClose() else error = tr(failed.message ?: "Couldn't save")
+            if (failed == null) onClose() else error = userError(failed, tr("Couldn't save the password. Try again."))
         }
     }
     AlertDialog(
@@ -115,7 +115,8 @@ fun RestorePasswordDialog(backup: ByteArray, onRestore: (String) -> Unit, onCanc
 fun mergedText(r: com.jurisgames.olla.core.RecipesImported): String = when {
     r.added == 0u -> tr("Nothing new in that backup: its recipes are already here")
     r.skipped == 0u -> if (r.added == 1u) tr("Added 1 recipe from the backup") else tr("Added {n} recipes from the backup", "n" to r.added)
-    else -> tr("Added {n} recipes from the backup ({k} new kitchens)", "n" to r.added, "k" to r.skipped)
+    else -> (if (r.added == 1u) tr("Added 1 recipe from the backup") else tr("Added {n} recipes from the backup", "n" to r.added)) + " " +
+        (if (r.skipped == 1u) tr("(1 new kitchen)") else tr("({k} new kitchens)", "k" to r.skipped))
 }
 
 /** Why a restore failed, in words that say what to do; a recipes export picked by mistake is named as one (Hoy U-H12). */

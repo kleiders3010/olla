@@ -307,8 +307,7 @@ fn read_item(id: String, m: &LoroMap) -> Option<Item> {
     if name.is_empty() {
         return None;
     }
-    let r = s(m, "r");
-    Some(Item { id, name, done: i(m, "done").max(0) as u64, recipe: if our_id(&r) { r } else { String::new() }, order: f(m, "order") })
+    Some(Item { id, name, done: i(m, "done").max(0) as u64, recipe: recipe_ids(&s(m, "r")).join(" "), order: f(m, "order") })
 }
 
 /// The shopping list: items to buy in the order added, then ticked ones (latest ticked first).
@@ -619,28 +618,137 @@ fn next_order(doc: &LoroDoc) -> f64 {
     children(doc, "shop").iter().map(|(_, m)| f(m, "order")).fold(0.0, f64::max) + 1.0
 }
 
-/// Add lines to the shopping list. A line already on it and not ticked (same words, case and accents ignored) is
-/// not added twice. Returns how many were added.
+/// The recipe ids an item came from ("r": space-separated; one id in older lists).
+pub fn recipe_ids(r: &str) -> Vec<String> {
+    let mut v: Vec<String> = Vec::new();
+    for t in r.split_whitespace().filter(|t| our_id(t)) {
+        if !v.iter().any(|x| x == t) && v.len() < 20 {
+            v.push(t.to_string());
+        }
+    }
+    v
+}
+
+/// A word for comparing amounts' things: folded, plural ending dropped ("Onions" -> "onion", "tomatoes" -> "tomato",
+/// "limones" -> "limon", "cups" -> "cup").
+fn singular(w: &str) -> String {
+    let w = fold(w);
+    if w.chars().count() > 3 {
+        if let Some(b) = w.strip_suffix("es") {
+            if b.ends_with(|c: char| "oxzhnrld".contains(c)) {
+                return b.to_string();
+            }
+        }
+        if let Some(b) = w.strip_suffix('s') {
+            if !b.ends_with('s') {
+                return b.to_string();
+            }
+        }
+    }
+    w
+}
+
+/// "2 cups flour" -> (2.0, " cups flour", "cup flour"). None for a line with no amount at its start, or a range
+/// ("2-3 cloves"), which can't be added up.
+fn amount_parts(line: &str) -> Option<(f64, String, String)> {
+    let t = line.trim_start();
+    let (a, n) = lead_number(t)?;
+    let rest = &t[n..];
+    if ["-", "–", " to ", " a ", " - "].iter().any(|p| rest.starts_with(p)) || !rest.starts_with(' ') {
+        return None;
+    }
+    let key = rest.split_whitespace().map(singular).collect::<Vec<_>>().join(" ");
+    (!key.is_empty()).then(|| (a, rest.to_string(), key))
+}
+
+/// `a` and `b` as one line when they are the same thing with amounts: "1 cup flour" + "2 cups flour" -> "3 cups
+/// flour". Two "1 x" lines become "1 x + 1 x" (the words may only be right for one). None when they aren't the same.
+fn add_up(a: &str, b: &str) -> Option<String> {
+    let (x, xr, xk) = amount_parts(a)?;
+    let (y, yr, yk) = amount_parts(b)?;
+    if xk != yk {
+        return None;
+    }
+    if (x - 1.0).abs() < 1e-9 && (y - 1.0).abs() < 1e-9 {
+        return Some(format!("{} + {}", a.trim(), b.trim()));
+    }
+    let comma = a.trim_start().split(' ').next().is_some_and(|w| w.contains(',')) || b.trim_start().split(' ').next().is_some_and(|w| w.contains(','));
+    let rest = if (x - 1.0).abs() < 1e-9 { yr } else { xr };
+    Some(format!("{}{}", show_amount(x + y, comma), rest))
+}
+
+/// What a line is about, for matching: "2 cups Flour" -> "cup flour"; a line with no amount (or a range) -> its
+/// folded words.
+fn thing(line: &str) -> String {
+    amount_parts(line).map(|p| p.2).unwrap_or_else(|| fold(line.trim()))
+}
+
+/// Whether a list item (maybe joined: "1 onion + 1 onion") is about the same thing as `line`.
+fn holds(item: &str, line: &str) -> bool {
+    let t = thing(line);
+    item.split(" + ").any(|p| thing(p) == t)
+}
+
+/// Add lines to the shopping list. Nothing a recipe needs is lost and nothing is bought twice:
+/// - a line typed by hand that is already on the list to buy (same words, case and accents ignored) isn't added;
+/// - the same recipe's line again adds nothing (the recipe is already counted in that item);
+/// - another recipe's line for the same thing joins the item: amounts add up ("1 cup flour" + "2 cups flour" ->
+///   "3 cups flour"), or both stay in it ("2-3 cloves garlic + 1 clove garlic"); a line with no amount ("Salt")
+///   only adds the recipe to the item.
+/// Returns how many lines were added or joined.
 pub fn add_items(doc: &LoroDoc, lines: &[String], recipe: &str, now_ms: u64) -> Result<usize> {
-    let mut open: BTreeSet<String> = items(doc).into_iter().filter(|x| x.done == 0).map(|x| fold(&x.name)).collect();
+    let recipe = if our_id(recipe) { recipe } else { "" };
+    // open items: (id, name, recipes)
+    let mut open: Vec<(String, String, Vec<String>)> = items(doc).into_iter().filter(|x| x.done == 0).map(|x| {
+        let r = recipe_ids(&x.recipe);
+        (x.id, x.name, r)
+    }).collect();
     let mut order = next_order(doc);
     let mut n = 0;
     let mut count = children(doc, "shop").len();
-    let recipe = if our_id(recipe) { recipe } else { "" };
     for l in lines {
         let name = crate::clean_to(l.trim(), MAX_LINE);
-        if name.is_empty() || !open.insert(fold(&name)) {
+        if name.is_empty() {
+            continue;
+        }
+        let key = fold(&name);
+        if recipe.is_empty() {
+            if open.iter().any(|o| fold(&o.1) == key) {
+                continue;
+            }
+        } else if open.iter().any(|o| o.2.iter().any(|r| r == recipe) && holds(&o.1, &name)) {
+            continue; // this recipe's line is already in an item
+        } else if let Some(at) = open.iter().position(|o| holds(&o.1, &name)) {
+            let o = &mut open[at];
+            let joined = if fold(&o.1) == key && (o.2.is_empty() || amount_parts(&name).is_none()) {
+                None // the same words with nothing to add up ("Salt", or typed by hand): the recipe joins it
+            } else if amount_parts(&name).is_none() && amount_parts(&o.1).is_none() {
+                None
+            } else {
+                Some(add_up(&o.1, &name).unwrap_or_else(|| format!("{} + {}", o.1, name)))
+            };
+            let m = child(doc, "shop", &o.0).ok_or(Error::NotFound)?;
+            if let Some(j) = joined {
+                let j = crate::clean_to(&j, MAX_LINE);
+                m.insert("name", j.as_str()).map_err(loro)?;
+                o.1 = j;
+            }
+            o.2.push(recipe.to_string());
+            m.insert("r", o.2.join(" ").as_str()).map_err(loro)?;
+            n += 1;
             continue;
         }
         if count >= MAX_ITEMS {
             break;
         }
-        let m = doc.get_map("shop").insert_container(&new_id(), LoroMap::new()).map_err(loro)?;
+        let nid = new_id();
+        let m = doc.get_map("shop").insert_container(&nid, LoroMap::new()).map_err(loro)?;
         m.insert("name", name.as_str()).map_err(loro)?;
         m.insert("done", 0i64).map_err(loro)?;
         m.insert("r", recipe).map_err(loro)?;
         m.insert("order", order).map_err(loro)?;
         m.insert("at", now_ms as i64).map_err(loro)?;
+        open.push((nid, name.clone(), if recipe.is_empty() { vec![] } else { vec![recipe.to_string()] }));
         order += 1.0;
         n += 1;
         count += 1;
@@ -843,6 +951,30 @@ pub fn recipe_text(r: &Recipe, serves_word: &str, mins_word: &str, ing_word: &st
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn two_recipes_never_lose_an_amount_on_the_list() {
+        let doc = LoroDoc::new();
+        let d = |name: &str, ing: &str| Draft { name: name.into(), serves: 4, ingredients: ing.into(), ..Default::default() };
+        let soup = set_recipe(&doc, None, &d("Soup", "1 onion\n1 cup lentils\n2-3 cloves garlic\nSalt"), 1).unwrap();
+        let curry = set_recipe(&doc, None, &d("Curry", "1 onion\n2 cups lentils\n1 clove garlic\nsalt\n3 Tomatoes"), 1).unwrap();
+        let tart = set_recipe(&doc, None, &d("Tart", "2 tomatoes"), 1).unwrap();
+        add_recipe_to_list(&doc, &soup, 4, 2).unwrap();
+        add_recipe_to_list(&doc, &curry, 4, 3).unwrap();
+        add_recipe_to_list(&doc, &tart, 4, 4).unwrap();
+        // the same recipe again adds nothing
+        assert_eq!(add_recipe_to_list(&doc, &curry, 4, 5).unwrap(), 0);
+        let names: Vec<String> = items(&doc).into_iter().map(|x| x.name).collect();
+        assert_eq!(names, vec!["1 onion + 1 onion", "3 cups lentils", "2-3 cloves garlic", "Salt", "1 clove garlic", "5 Tomatoes"]); // pinned: amounts add up or stay, never lost
+        let salt = items(&doc).into_iter().find(|x| x.name == "Salt").unwrap();
+        assert_eq!(recipe_ids(&salt.recipe), vec![soup.clone(), curry.clone()]);
+        // typed by hand stays once
+        assert_eq!(add_items(&doc, &["salt".into()], "", 6).unwrap(), 0);
+        // Spanish plurals and decimal commas
+        assert_eq!(add_up("1,5 kg papas", "2,2 kg papas").as_deref(), Some("3,7 kg papas"));
+        assert_eq!(add_up("2 limones", "1 limón").as_deref(), Some("3 limones"));
+        assert_eq!(add_up("2 eggs", "1 cup milk"), None);
+    }
+
     use super::*;
 
     #[test]

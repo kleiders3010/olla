@@ -15,9 +15,9 @@ The recipe from that website, the one your mum sent in a message, and the one yo
 • Paste a recipe from a message or a note: the name, the ingredients and the steps go to their places
 • Or write your own, with servings, time, tags and notes
 • Change the servings and every amount changes with them (1 1/2 cups for 4 becomes 3/4 cup for 2)
-• Cook mode: the screen stays on and you tick off each step and ingredient
+• Cook mode: the screen stays on, you tick off each step and ingredient, and "simmer 40 minutes" starts a timer
 • Plan the week: breakfast, lunch, dinner or anything else on any day, from a recipe or just "leftovers"
-• One tap puts a recipe's ingredients, or the whole week's, on the shopping list; the same thing is never added twice
+• Send a recipe's ingredients, or the rest of the week's, to the shopping list; keep off what you always have at home (salt, oil); amounts for the same thing from two recipes add up, and the list says which recipes each thing is for
 • Tick things off in the shop; clear them all at once, with Undo
 • Search by name or ingredient, and by tag
 • A reminder each day with what's planned for today (off until you turn it on)
@@ -40,9 +40,9 @@ La receta de esa página, la que te mandó tu mamá por mensaje y la que sabés 
 • Pegá una receta de un mensaje o una nota: el nombre, los ingredientes y los pasos van a su lugar
 • O escribí la tuya, con porciones, tiempo, etiquetas y notas
 • Cambiá las porciones y todas las cantidades cambian con ellas (1 1/2 tazas para 4 pasa a 3/4 de taza para 2)
-• Modo cocina: la pantalla queda encendida y tachás cada paso e ingrediente
+• Modo cocina: la pantalla queda encendida, tachás cada paso e ingrediente, y "cocinar 40 minutos" pone un temporizador
 • Planeá la semana: desayuno, almuerzo, cena u otra comida en cualquier día, con una receta o con "lo que sobró"
-• Con un toque, los ingredientes de una receta, o los de toda la semana, van a la lista de compras; nada se agrega dos veces
+• Mandá a la lista de compras los ingredientes de una receta, o los del resto de la semana; dejá afuera lo que siempre hay en casa (sal, aceite); las cantidades de lo mismo en dos recetas se suman, y la lista dice para qué recetas es cada cosa
 • Tachá lo que comprás; sacá todo lo tachado de una vez, con Deshacer
 • Buscá por nombre, ingrediente o etiqueta
 • Un recordatorio por día con lo que hay planeado (apagado hasta que lo activás)

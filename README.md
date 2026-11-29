@@ -16,7 +16,7 @@ list on their own phone. No account, no subscription, no ads. Our small mailbox 
 - **Cook:** the screen stays on; tick off ingredients and steps as you go.
 - **The week:** breakfast, lunch, dinner or anything else on any day, from a recipe (for how many) or just a few
   words ("leftovers"). Undo a removal.
-- **Shopping list:** add a recipe's ingredients or the whole week's in one tap; the same thing is never added twice
+- **Shopping list:** add a recipe's ingredients or the whole week's in one tap; amounts for the same thing from two recipes add up
   while it is still to buy. Tick things off; clear the ticked ones with Undo.
 - **Search** by name or ingredient (accents and capitals don't matter), and by tag.
 - **Reminder:** one note a day with what is planned for today, only on days with a meal (off until you turn it on;

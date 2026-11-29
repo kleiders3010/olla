@@ -72,7 +72,8 @@ fun SettingsDialog(node: KtNode, onSaved: (Settings) -> Unit, onClose: () -> Uni
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 SwitchRow(tr("Sync in the background"), s.syncInBackground, "set-background") { apply(s.copy(syncInBackground = it)) }
-                SwitchRow(tr("Tell me when someone adds an entry"), s.notifyChanges, "set-notify") { apply(s.copy(notifyChanges = it)) }
+                // only once a kitchen is shared: alone there is nobody to hear from (U-O11, APP-RULE 158)
+                if (remember(node) { node.groups().any { !it.personal } }) SwitchRow(tr("Tell me when the family changes the shopping list or the plan"), s.notifyChanges, "set-notify") { apply(s.copy(notifyChanges = it)) }
                 s.startWithComputer?.let { v -> SwitchRow(tr("Start with computer"), v, "set-autostart") { apply(s.copy(startWithComputer = it)) } }
                 Text(tr("Light or dark"), style = MaterialTheme.typography.titleSmall)
                 for (m in DarkMode.entries) RadioRow(tr(m.label), mode == m, "mode-" + m.key) { mode = m; setDarkMode(node.dataDir(), m); onSaved(s) }

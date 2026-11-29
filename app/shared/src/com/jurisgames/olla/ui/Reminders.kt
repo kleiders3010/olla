@@ -93,7 +93,8 @@ fun ReminderOffer(env: Env) {
             Text(tr("Olla can tell you each day at {time} what is planned for today.", "time" to timeText(p.at)), modifier = Modifier.testTag("offerText"))
             var pick by remember { mutableStateOf(false) }
             if (pick) TimeDialog(p.at, onPick = { put(p.copy(at = it)) }, onClose = { pick = false })
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 androidx.compose.material3.Button(onClick = { put(p.copy(daily = true, offered = true)); ask { env.changed() } }, modifier = Modifier.testTag("offerOn")) { Text(tr("Turn on")) }
                 TextButton(onClick = { pick = true }, modifier = Modifier.testTag("offerTime")) { Text(tr("Change time")) }
                 TextButton(onClick = { put(p.copy(offered = true)) }, modifier = Modifier.testTag("offerNo")) { Text(tr("No thanks")) }

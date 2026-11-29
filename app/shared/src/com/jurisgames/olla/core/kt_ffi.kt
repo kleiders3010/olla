@@ -929,6 +929,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_kt_ffi_checksum_method_ktnode_write_backup(
     ): Int
+    external fun uniffi_kt_ffi_checksum_method_ktnode_add_lines_for_recipe(
+    ): Int
     external fun uniffi_kt_ffi_checksum_method_ktnode_add_meal(
     ): Int
     external fun uniffi_kt_ffi_checksum_method_ktnode_add_plan_to_list(
@@ -1191,6 +1193,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_kt_ffi_fn_method_ktnode_write_backup(`ptr`: Long,`path`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
+    external fun uniffi_kt_ffi_fn_method_ktnode_add_lines_for_recipe(`ptr`: Long,`listId`: RustBuffer.ByValue,`recipeId`: RustBuffer.ByValue,`lines`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Int
     external fun uniffi_kt_ffi_fn_method_ktnode_add_meal(`ptr`: Long,`listId`: RustBuffer.ByValue,`day`: RustBuffer.ByValue,`meal`: RustBuffer.ByValue,`recipeId`: RustBuffer.ByValue,`text`: RustBuffer.ByValue,`serves`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_kt_ffi_fn_method_ktnode_add_plan_to_list(`ptr`: Long,`listId`: RustBuffer.ByValue,`from`: RustBuffer.ByValue,`to`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -1716,6 +1720,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_kt_ffi_checksum_method_ktnode_write_backup() and 0xFFFF) != 29557) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_kt_ffi_checksum_method_ktnode_add_lines_for_recipe() and 0xFFFF) != 10604) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_kt_ffi_checksum_method_ktnode_add_meal() and 0xFFFF) != 46088) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1752,7 +1759,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_kt_ffi_checksum_method_ktnode_recipe() and 0xFFFF) != 60243) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_kt_ffi_checksum_method_ktnode_recipe_from_url() and 0xFFFF) != 47424) {
+    if ((lib.uniffi_kt_ffi_checksum_method_ktnode_recipe_from_url() and 0xFFFF) != 58245) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_kt_ffi_checksum_method_ktnode_recipe_tags() and 0xFFFF) != 329) {
@@ -3420,6 +3427,12 @@ public interface KtNodeInterface {
     fun `writeBackup`(`path`: kotlin.String)
     
     /**
+     * Chosen lines of a recipe (already scaled; staples left out by the person) onto the list, counted as that
+     * recipe's (amounts from other recipes add up; the same recipe again adds nothing). Returns how many were added.
+     */
+    fun `addLinesForRecipe`(`listId`: kotlin.String, `recipeId`: kotlin.String, `lines`: List<kotlin.String>): kotlin.UInt
+    
+    /**
      * Plan a recipe (`recipe_id`) or a free text on a day. Returns its id.
      */
     fun `addMeal`(`listId`: kotlin.String, `day`: kotlin.String, `meal`: kotlin.String, `recipeId`: kotlin.String, `text`: kotlin.String, `serves`: kotlin.Long): kotlin.String
@@ -3473,7 +3486,8 @@ public interface KtNodeInterface {
     
     /**
      * Download a recipe page and read its recipe (never through our servers: this device asks the site). Off the UI
-     * thread: up to 20 s. Errors: "not a web address", "couldn't open that page", "no recipe found on that page".
+     * thread: up to 20 s. Errors: "not a web address", "no connection", "the site refused", "couldn't open that
+     * page" (not found, or not a page), "no recipe found on that page".
      */
     fun `recipeFromUrl`(`url`: kotlin.String): RecipeDraft
     
@@ -5035,6 +5049,27 @@ open class KtNode: Disposable, AutoCloseable, KtNodeInterface
 
     
     /**
+     * Chosen lines of a recipe (already scaled; staples left out by the person) onto the list, counted as that
+     * recipe's (amounts from other recipes add up; the same recipe again adds nothing). Returns how many were added.
+     */
+    @Throws(KtException::class)override fun `addLinesForRecipe`(`listId`: kotlin.String, `recipeId`: kotlin.String, `lines`: List<kotlin.String>): kotlin.UInt {
+            return FfiConverterUInt.lift(
+    callWithHandle {
+    uniffiRustCallWithError(KtException) { _status ->
+    UniffiLib.uniffi_kt_ffi_fn_method_ktnode_add_lines_for_recipe(
+        it,
+        
+        FfiConverterString.lower(`listId`),
+        FfiConverterString.lower(`recipeId`),
+        FfiConverterSequenceString.lower(`lines`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
      * Plan a recipe (`recipe_id`) or a free text on a day. Returns its id.
      */
     @Throws(KtException::class)override fun `addMeal`(`listId`: kotlin.String, `day`: kotlin.String, `meal`: kotlin.String, `recipeId`: kotlin.String, `text`: kotlin.String, `serves`: kotlin.Long): kotlin.String {
@@ -5257,7 +5292,8 @@ open class KtNode: Disposable, AutoCloseable, KtNodeInterface
     
     /**
      * Download a recipe page and read its recipe (never through our servers: this device asks the site). Off the UI
-     * thread: up to 20 s. Errors: "not a web address", "couldn't open that page", "no recipe found on that page".
+     * thread: up to 20 s. Errors: "not a web address", "no connection", "the site refused", "couldn't open that
+     * page" (not found, or not a page), "no recipe found on that page".
      */
     @Throws(KtException::class)override fun `recipeFromUrl`(`url`: kotlin.String): RecipeDraft {
             return FfiConverterTypeRecipeDraft.lift(

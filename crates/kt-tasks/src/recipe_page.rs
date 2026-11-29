@@ -350,11 +350,15 @@ fn heading(l: &str) -> Option<&'static str> {
 pub fn from_text(text: &str) -> Draft {
     let text = clean_text(text, MAX_TEXT);
     let mut lines = text.lines().map(str::trim).filter(|l| !l.is_empty());
-    let name = lines.next().unwrap_or("").to_string();
+    let first = lines.next().unwrap_or("");
+    // a paste that starts at "Ingredients" has no name line: the editor asks for one
+    let (name, mut part) = match heading(first) {
+        Some(h) => (String::new(), h),
+        None => (first.to_string(), "notes"),
+    };
     let rest: Vec<&str> = lines.collect();
     let (mut ing, mut steps, mut notes) = (Vec::new(), Vec::new(), Vec::new());
-    let has_headings = rest.iter().any(|l| heading(l).is_some());
-    let mut part = "notes";
+    let has_headings = part != "notes" || rest.iter().any(|l| heading(l).is_some());
     let mut serves = 0;
     for l in rest {
         if let Some(h) = heading(l) {
@@ -376,7 +380,8 @@ pub fn from_text(text: &str) -> Draft {
                 "steps" => steps.push(clean.to_string()),
                 _ => notes.push(l.to_string()),
             }
-        } else if l.chars().count() <= 60 && looks_like_amount(clean) && steps.is_empty() {
+        } else if steps.is_empty() && ((l.chars().count() <= 60 && looks_like_amount(clean)) || (clean.chars().count() <= 40 && !clean.ends_with('.'))) {
+            // before the first step: amounts, and short lines that aren't sentences ("Sal y pimienta", "Una cebolla")
             ing.push(clean.to_string());
         } else {
             steps.push(clean.to_string());
@@ -425,6 +430,26 @@ fn looks_like_amount(l: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_paste_without_headings_keeps_short_lines_as_ingredients() {
+        let d = from_text("Guiso
+500 g carne
+Una cebolla
+Sal y pimienta
+Cortar todo y dorar la carne en una olla.
+Agregar la cebolla.");
+        assert_eq!(d.ingredients, "500 g carne
+Una cebolla
+Sal y pimienta"); // pinned: U-O15
+        assert_eq!(d.steps, "Cortar todo y dorar la carne en una olla.
+Agregar la cebolla.");
+        let h = from_text("Ingredientes
+2 huevos
+Pasos
+Batir.");
+        assert_eq!((h.name.as_str(), h.ingredients.as_str(), h.steps.as_str()), ("", "2 huevos", "Batir."));
+    }
+
     #[test]
     fn a_pasted_servings_line_sets_the_servings() {
         let d = from_text("Lentil soup\nServes 4\nIngredients\n2 carrots\nSteps\nBoil.");
