@@ -219,6 +219,7 @@ fun KitchenPane(
     var adding by rememberSaveable { mutableStateOf<String?>(null) } // "menu" | "web" | "paste"
     var menuOpen by remember { mutableStateOf(false) }
     var reminders by remember { mutableStateOf(false) }
+    var importing by remember { mutableStateOf<Pair<String, com.jurisgames.olla.core.RecipesImported>?>(null) }
     var sameRecipe by remember { mutableStateOf<Pair<RecipeDraft, com.jurisgames.olla.core.RecipeItem>?>(null) }
     val shopping = remember(node, env.version, list.id) { runCatching { node.shopping(list.id) }.getOrDefault(emptyList()) }
     keyAdd?.value?.let { k -> LaunchedEffect(k) { if (tab == "recipes") adding = "menu" else KitchenKeys.key = "new-$tab"; keyAdd.value = null } }
@@ -246,6 +247,31 @@ fun KitchenPane(
     }
     fun say(message: String) { scope.launch { snackbar.showSnackbar(message) } }
 
+    importing?.let { (text, peek) ->
+        AlertDialog(
+            onDismissRequest = { importing = null },
+            title = { Text(tr("Add these recipes?")) },
+            text = {
+                Text(listOfNotNull(
+                    if (peek.added == 1u) tr("1 new recipe, into {kitchen}.", "kitchen" to list.name) else tr("{n} new recipes, into {kitchen}.", "n" to peek.added, "kitchen" to list.name),
+                    if (peek.same > 0u) tr("{n} already here: left as they are.", "n" to peek.same) else null,
+                    if (peek.skipped > 0u) tr("{n} without a name: not added.", "n" to peek.skipped) else null,
+                    if (shared) tr("Everyone in this kitchen will see them.") else null,
+                ).joinToString("\n"))
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    importing = null
+                    runCatching { node.recipesImportJson(list.id, text) }.fold({ x ->
+                        env.changed()
+                        val msg = if (x.added == 1u) tr("Added 1 recipe") else tr("Added {n} recipes", "n" to x.added)
+                        undoable(msg) { for (id in x.ids) node.deleteRecipe(list.id, id, false) }
+                    }, { say(tr("That isn't an Olla recipes file.")) })
+                }, modifier = Modifier.testTag("importAdd")) { Text(tr("Add")) }
+            },
+            dismissButton = { TextButton(onClick = { importing = null }, modifier = Modifier.testTag("importCancel")) { Text(tr("Cancel")) } },
+        )
+    }
     if (PendingShare.url != null && editing == null && (openId != null || tab != "recipes")) LaunchedEffect(PendingShare.url) { openId = null; cooking = false; tab = "recipes" }
     editing?.let { (id, d) ->
         androidx.compose.runtime.CompositionLocalProvider(LocalBack provides env.backHandler) {
@@ -319,15 +345,13 @@ fun KitchenPane(
                     env.onImport?.let { im ->
                         item(tr("Import recipes (an Olla JSON file)"), "importJson") {
                             im { bytes ->
-                                val r = runCatching { node.recipesImportJson(list.id, bytes.toString(Charsets.UTF_8)) }
-                                env.changed()
-                                say(r.fold({ x ->
-                                    when {
-                                        x.added == 0u && x.same > 0u -> tr("Nothing new: those recipes are already here")
-                                        x.added == 1u -> tr("Added 1 recipe")
-                                        else -> tr("Added {n} recipes", "n" to x.added)
-                                    }
-                                }, { tr("That isn't an Olla recipes file.") }))
+                                // shown first, nothing written yet (APP-RULE 297)
+                                val text = bytes.toString(Charsets.UTF_8)
+                                runCatching { node.recipesPeekJson(list.id, text) }.fold({ peek ->
+                                    if (peek.added == 0u && peek.same > 0u) say(tr("Nothing new: those recipes are already here"))
+                                    else if (peek.added == 0u) say(tr("That isn't an Olla recipes file."))
+                                    else importing = text to peek
+                                }, { say(tr("That isn't an Olla recipes file.")) })
                             }
                         }
                     }

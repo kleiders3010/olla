@@ -967,6 +967,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_kt_ffi_checksum_method_ktnode_recipes_import_json(
     ): Int
+    external fun uniffi_kt_ffi_checksum_method_ktnode_recipes_peek_json(
+    ): Int
     external fun uniffi_kt_ffi_checksum_method_ktnode_rename_item(
     ): Int
     external fun uniffi_kt_ffi_checksum_method_ktnode_restore_items(
@@ -1230,6 +1232,8 @@ internal object UniffiLib {
     external fun uniffi_kt_ffi_fn_method_ktnode_recipes_export_json(`ptr`: Long,`listId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_kt_ffi_fn_method_ktnode_recipes_import_json(`ptr`: Long,`listId`: RustBuffer.ByValue,`json`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_kt_ffi_fn_method_ktnode_recipes_peek_json(`ptr`: Long,`listId`: RustBuffer.ByValue,`json`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_kt_ffi_fn_method_ktnode_rename_item(`ptr`: Long,`listId`: RustBuffer.ByValue,`itemId`: RustBuffer.ByValue,`name`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
@@ -1775,6 +1779,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_kt_ffi_checksum_method_ktnode_recipes_import_json() and 0xFFFF) != 57392) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_kt_ffi_checksum_method_ktnode_recipes_peek_json() and 0xFFFF) != 49034) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_kt_ffi_checksum_method_ktnode_rename_item() and 0xFFFF) != 64723) {
@@ -3509,6 +3516,11 @@ public interface KtNodeInterface {
     fun `recipesExportJson`(`listId`: kotlin.String): kotlin.String
     
     fun `recipesImportJson`(`listId`: kotlin.String, `json`: kotlin.String): RecipesImported
+    
+    /**
+     * What importing `json` would add, nothing written (APP-RULE 297: the file is shown before it is added).
+     */
+    fun `recipesPeekJson`(`listId`: kotlin.String, `json`: kotlin.String): RecipesImported
     
     fun `renameItem`(`listId`: kotlin.String, `itemId`: kotlin.String, `name`: kotlin.String)
     
@@ -5400,6 +5412,25 @@ open class KtNode: Disposable, AutoCloseable, KtNodeInterface
     
 
     
+    /**
+     * What importing `json` would add, nothing written (APP-RULE 297: the file is shown before it is added).
+     */
+    @Throws(KtException::class)override fun `recipesPeekJson`(`listId`: kotlin.String, `json`: kotlin.String): RecipesImported {
+            return FfiConverterTypeRecipesImported.lift(
+    callWithHandle {
+    uniffiRustCallWithError(KtException) { _status ->
+    UniffiLib.uniffi_kt_ffi_fn_method_ktnode_recipes_peek_json(
+        it,
+        
+        FfiConverterString.lower(`listId`),
+        FfiConverterString.lower(`json`),_status)
+}
+    }
+    )
+    }
+    
+
+    
     @Throws(KtException::class)override fun `renameItem`(`listId`: kotlin.String, `itemId`: kotlin.String, `name`: kotlin.String)
         = 
     callWithHandle {
@@ -6994,6 +7025,11 @@ data class RecipesImported (
     var `same`: kotlin.UInt
     , 
     var `skipped`: kotlin.UInt
+    , 
+    /**
+     * The recipes added (empty for a preview): Undo deletes them.
+     */
+    var `ids`: List<kotlin.String>
     
 ){
     
@@ -7013,19 +7049,22 @@ public object FfiConverterTypeRecipesImported: FfiConverterRustBuffer<RecipesImp
             FfiConverterUInt.read(buf),
             FfiConverterUInt.read(buf),
             FfiConverterUInt.read(buf),
+            FfiConverterSequenceString.read(buf),
         )
     }
 
     override fun allocationSize(value: RecipesImported) = (
             FfiConverterUInt.allocationSize(value.`added`) +
             FfiConverterUInt.allocationSize(value.`same`) +
-            FfiConverterUInt.allocationSize(value.`skipped`)
+            FfiConverterUInt.allocationSize(value.`skipped`) +
+            FfiConverterSequenceString.allocationSize(value.`ids`)
     )
 
     override fun write(value: RecipesImported, buf: ByteBuffer) {
             FfiConverterUInt.write(value.`added`, buf)
             FfiConverterUInt.write(value.`same`, buf)
             FfiConverterUInt.write(value.`skipped`, buf)
+            FfiConverterSequenceString.write(value.`ids`, buf)
     }
 }
 

@@ -850,6 +850,13 @@ pub struct Imported {
     /// Already in this kitchen (same id): left as they are.
     pub same: usize,
     pub skipped: usize,
+    /// The recipes this import added (Undo deletes them).
+    pub ids: Vec<String>,
+}
+
+/// What [import_json] would do, without changing `doc` (it runs on a copy).
+pub fn peek_json(doc: &LoroDoc, json: &str) -> Result<Imported> {
+    import_json(&doc.fork(), json, 1)
 }
 
 /// Add the recipes of an Olla JSON export. A recipe whose id is already here is left alone (importing the same file
@@ -868,7 +875,16 @@ pub fn import_json(doc: &LoroDoc, json: &str, now_ms: u64) -> Result<Imported> {
         let n = |k: &str| x.get(k).and_then(|y| y.as_i64()).unwrap_or(0);
         let id = st("id").to_ascii_lowercase();
         if our_id(&id) && here.contains(&id) {
-            r.same += 1;
+            // deleted here (an import undone, or deleted by hand): the file brings it back
+            match child(doc, "recipe", &id) {
+                Some(m) if i(&m, "gone") > 0 => {
+                    m.insert("gone", 0).map_err(loro)?;
+                    doc.commit();
+                    r.added += 1;
+                    r.ids.push(id);
+                }
+                _ => r.same += 1,
+            }
             continue;
         }
         let d = Draft {
@@ -886,6 +902,7 @@ pub fn import_json(doc: &LoroDoc, json: &str, now_ms: u64) -> Result<Imported> {
             continue;
         }
         let new = set_recipe(doc, None, &d, now_ms)?;
+        r.ids.push(if our_id(&id) { id.clone() } else { new.clone() });
         if our_id(&id) {
             // keep the file's id, so a second import of the same file is recognised
             if let Some(m) = child(doc, "recipe", &new) {
@@ -1101,5 +1118,27 @@ mod tests {
         assert_eq!((r.name.as_str(), r.serves, r.mins, r.ingredients.as_str()), ("Soup", 4, 30, "4 carrots"));
         assert_eq!(r.id, recipes(&a)[0].id);
         assert!(import_json(&b, "{\"app\":\"hoy\"}", 9).is_err());
+    }
+
+    #[test]
+    fn peek_writes_nothing_and_import_gives_the_ids_undo_deletes() {
+        let a = LoroDoc::new();
+        set_recipe(&a, None, &Draft { name: "Soup".into(), ..Default::default() }, 1).unwrap();
+        set_recipe(&a, None, &Draft { name: "Flan".into(), ..Default::default() }, 2).unwrap();
+        let json = export_json(&recipes(&a));
+        let b = LoroDoc::new();
+        set_recipe(&b, None, &Draft { name: "Mine".into(), ..Default::default() }, 3).unwrap();
+        let p = peek_json(&b, &json).unwrap();
+        assert_eq!((p.added, p.same), (2, 0)); // pinned: two new recipes in the file
+        assert_eq!(recipes(&b).len(), 1); // pinned: the preview wrote nothing
+        let r = import_json(&b, &json, 9).unwrap();
+        assert_eq!(r.ids.len(), 2);
+        for id in &r.ids {
+            delete_recipe(&b, id, 10, false).unwrap();
+        }
+        assert_eq!(recipes(&b).iter().map(|x| x.name.as_str()).collect::<Vec<_>>(), vec!["Mine"]); // pinned: Undo leaves what was there
+        let again = import_json(&b, &json, 11).unwrap();
+        assert_eq!((again.added, again.same), (2, 0)); // pinned: importing again after Undo brings them back
+        assert_eq!(recipes(&b).len(), 3);
     }
 }

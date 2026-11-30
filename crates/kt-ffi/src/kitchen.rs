@@ -80,6 +80,12 @@ pub struct RecipesImported {
     pub added: u32,
     pub same: u32,
     pub skipped: u32,
+    /// The recipes added (empty for a preview): Undo deletes them.
+    pub ids: Vec<String>,
+}
+
+fn imported(r: k::Imported) -> RecipesImported {
+    RecipesImported { added: r.added as u32, same: r.same as u32, skipped: r.skipped as u32, ids: r.ids }
 }
 
 fn item(r: k::Recipe) -> RecipeItem {
@@ -217,7 +223,14 @@ impl KtNode {
 
     pub fn recipes_import_json(&self, list_id: String, json: String) -> Result<RecipesImported, KtError> {
         let r = self.kedit(&list_id, |doc| k::import_json(doc, &json, now_ms()))?;
-        Ok(RecipesImported { added: r.added as u32, same: r.same as u32, skipped: r.skipped as u32 })
+        Ok(imported(r))
+    }
+
+    /// What importing `json` would add, nothing written (APP-RULE 297: the file is shown before it is added).
+    pub fn recipes_peek_json(&self, list_id: String, json: String) -> Result<RecipesImported, KtError> {
+        let l = self.list(&list_id)?;
+        let r = self.app.read(&l, |d| k::peek_json(d, &json)).map_err(fail)?.map_err(fail)?;
+        Ok(RecipesImported { ids: Vec::new(), ..imported(r) })
     }
 
     /// Download a recipe page and read its recipe (never through our servers: this device asks the site). Off the UI
@@ -274,7 +287,7 @@ impl KtNode {
         };
         let (kitchens, added, same) = self.app.merge_backup(&b, now_ms()).map_err(fail)?;
         self.notify();
-        Ok(RecipesImported { added: added as u32, same: same as u32, skipped: kitchens as u32 })
+        Ok(RecipesImported { added: added as u32, same: same as u32, skipped: kitchens as u32, ids: Vec::new() })
     }
 
     // ---- meal plan ----

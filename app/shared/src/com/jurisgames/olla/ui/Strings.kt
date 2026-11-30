@@ -489,4 +489,10 @@ val ES: Map<String, String> = mapOf(
     "“{name}” is already here. Two people often save the same recipe." to "“{name}” ya está acá. Es común que dos personas guarden la misma receta.",
     "Save another one" to "Guardar otra",
     "Open the one here" to "Abrir la que está",
+    "Add these recipes?" to "¿Agregar estas recetas?",
+    "1 new recipe, into {kitchen}." to "1 receta nueva, en {kitchen}.",
+    "{n} new recipes, into {kitchen}." to "{n} recetas nuevas, en {kitchen}.",
+    "{n} already here: left as they are." to "{n} ya están acá: quedan como están.",
+    "{n} without a name: not added." to "{n} sin nombre: no se agregan.",
+    "Everyone in this kitchen will see them." to "Las va a ver todo el que comparte esta cocina.",
 )
