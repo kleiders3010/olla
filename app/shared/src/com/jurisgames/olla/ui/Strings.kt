@@ -60,6 +60,12 @@ fun trSummary(s: String): String = if (!Lang.spanish) s else s
     .replace("a device", "un dispositivo")
 
 val ES: Map<String, String> = mapOf(
+    "Wrong backup password." to "La contraseña de la copia no es correcta.", // built: a CORE_WORDS value (engine message), APP-RULES 304
+    "The password is too short." to "La contraseña es demasiado corta.", // built: a CORE_WORDS value (engine message), APP-RULES 304
+    "No link code has these words. Check them; a code also stops working after a while." to "Ningún código de vínculo tiene estas palabras. Revisalas; un código también deja de funcionar después de un tiempo.", // built: a CORE_WORDS value (engine message), APP-RULES 304
+    "This isn't an Olla backup file." to "Este no es un archivo de copia de Olla.", // built: a CORE_WORDS value (engine message), APP-RULES 304
+    "That is a link code for your own devices: type it with Enter a link code, on the first screen or in the menu." to "Ese es un código de vínculo para tus propios dispositivos: usá Escribir un código de vínculo, en la primera pantalla o en el menú.", // built: a CORE_WORDS value (engine message), APP-RULES 304
+    "That is an invite to a kitchen: open it with Join the family's kitchen, on the first screen or in the menu." to "Esa es una invitación a una cocina: abrila con Unirme a la cocina de la familia, en la primera pantalla o en el menú.", // built: a CORE_WORDS value (engine message), APP-RULES 304
     "{who} joined {list}, let in by {by}'s invite" to "{who} se unió a {list}, con la invitación de {by}",
     "{who} joined {list}" to "{who} se unió a {list}",
     "A new device" to "Un dispositivo nuevo",
