@@ -211,7 +211,6 @@ val ES: Map<String, String> = mapOf(
     "Couldn't undo" to "No se pudo deshacer",
 
     // phone and computer
-    "Changes by others" to "Cambios de otros",
     "Joining" to "Uniéndote",
     "You're in {group}" to "Entraste en {group}",
     "Couldn't find that invite" to "No se encontró esa invitación",
@@ -234,7 +233,6 @@ val ES: Map<String, String> = mapOf(
     "Start" to "Empezar",
     // theme names come from the core (appearance.rs) and are shown with tr(t.name)
     // ---- Cada (46b) ----
-    "Its homes are on this phone now." to "Sus casas ya están en este teléfono.",
     "Your name (so the others know who did what)" to "Tu nombre (para que los demás sepan quién hizo qué)",
     "Turn on" to "Activar",
     "No thanks" to "No, gracias",
@@ -243,7 +241,6 @@ val ES: Map<String, String> = mapOf(
     "Nothing new in that backup: its recipes are already here" to "Nada nuevo en esa copia: sus recetas ya están acá",
     "Added 1 recipe from the backup" to "Se agregó 1 receta de la copia",
     "Added {n} recipes from the backup" to "Se agregaron {n} recetas de la copia",
-    "Added {n} recipes from the backup ({k} new kitchens)" to "Se agregaron {n} recetas de la copia ({k} cocinas nuevas)",
     "That is a recipes export, not a backup. Open the kitchen's ⋮ menu › Import recipes." to "Eso es una exportación de recetas, no una copia de seguridad. Abrí el menú ⋮ de la cocina › Importar recetas.",
     "Restore failed: that file isn't an Olla backup." to "No se pudo restaurar: ese archivo no es una copia de Olla.",
     "Sync state, relays, storage sizes, app version and system. Never your recipes, lists or names." to "Estado de la sincronización, relés, tamaños guardados, versión de la app y sistema. Nunca tus recetas, listas ni nombres.",
@@ -257,9 +254,7 @@ val ES: Map<String, String> = mapOf(
     "{h} h {n} min" to "{h} h {n} min",
     "That isn't a web address. It starts with https://" to "Eso no es una dirección web. Tiene que empezar con https://",
     "No recipe found on that page. Copy the recipe's text there and use Paste a recipe." to "No hay ninguna receta en esa página. Copiá ahí el texto de la receta y usá Pegar una receta.",
-    "Couldn't open that page. Check the address and your connection, or copy the recipe's text and use Paste a recipe." to "No se pudo abrir esa página. Revisá la dirección y tu conexión, o copiá el texto de la receta y usá Pegar una receta.",
     "Share with family…" to "Compartir con la familia…",
-    "Export the recipes (JSON)" to "Exportar las recetas (JSON)",
     "Import recipes (an Olla JSON file)" to "Importar recetas (un archivo JSON de Olla)",
     "Nothing new: those recipes are already here" to "Nada nuevo: esas recetas ya están acá",
     "Added 1 recipe" to "Se agregó 1 receta",
@@ -301,7 +296,6 @@ val ES: Map<String, String> = mapOf(
     "Save this recipe?" to "¿Guardar esta receta?",
     "Discard" to "Descartar",
     "Share as text" to "Compartir como texto",
-    "Serves" to "Porciones",
     "min" to "min",
     "Delete recipe" to "Borrar receta",
     "Those are on the shopping list already" to "Eso ya está en la lista de compras",
@@ -408,11 +402,11 @@ val ES: Map<String, String> = mapOf(
     "Same as the system" to "Igual que el sistema",
     "Light" to "Claro",
     "Dark" to "Oscuro",
-    "Default" to "Predeterminado",
-    "Forest" to "Bosque",
-    "Ocean" to "Océano",
-    "Sunset" to "Atardecer",
-    "Paper" to "Papel",
+    "Default" to "Predeterminado", // built: themes() names from the core
+    "Forest" to "Bosque", // built: themes() names from the core
+    "Ocean" to "Océano", // built: themes() names from the core
+    "Sunset" to "Atardecer", // built: themes() names from the core
+    "Paper" to "Papel", // built: themes() names from the core
     "On Wi-Fi while charging (and on Wi-Fi while open)" to "Con Wi-Fi mientras carga (y con Wi-Fi mientras está abierta)",
     "On Wi-Fi while the app is open" to "Con Wi-Fi mientras la app está abierta",
     "On" to "Sí",
