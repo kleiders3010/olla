@@ -10,6 +10,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -156,8 +157,11 @@ fun minsText(m: Long): String = when {
     else -> tr("{h} h {n} min", "h" to m / 60, "n" to m % 60)
 }
 
+/** "4 servings", or for a batch "Makes 24 cookies" (the noun agrees with n). */
+fun amountText(r: RecipeItem, n: Long): String = if (r.makes.isNotBlank()) tr("Makes {what}", "what" to com.jurisgames.olla.core.yieldText(n, r.makes)) else servesText(n)
+
 /** "4 servings · 35 min" (what is known). */
-fun factsLine(r: RecipeItem): String = listOfNotNull(r.serves.takeIf { it > 0 }?.let(::servesText), r.mins.takeIf { it > 0 }?.let(::minsText)).joinToString(" · ")
+fun factsLine(r: RecipeItem): String = listOfNotNull(r.serves.takeIf { it > 0 }?.let { amountText(r, it) }, r.mins.takeIf { it > 0 }?.let(::minsText)).joinToString(" · ")
 
 /** The engine's words about a recipe page, said in the app's words with what to do next. */
 fun pageError(e: Throwable): String = when ((e as? com.jurisgames.olla.core.KtException.Failed)?.msg) {
@@ -173,7 +177,7 @@ fun socialLink(url: String): Boolean = runCatching { java.net.URI(url.trim()).ho
     .let { h -> listOf("instagram.com", "tiktok.com", "facebook.com", "fb.watch", "youtube.com", "youtu.be", "pinterest.com", "pin.it", "x.com", "twitter.com").any { h == it || h.endsWith(".$it") } }
 
 private fun blankDraft() = RecipeDraft("", 0, 0, "", "", emptyList(), "", "")
-private fun RecipeItem.toDraft() = RecipeDraft(name, serves, mins, ingredients, steps, tags, source, notes)
+private fun RecipeItem.toDraft() = RecipeDraft(name, serves, mins, ingredients, steps, tags, source, notes, makes)
 
 // ---- the kitchen screen ----------------------------------------------------------------------
 
@@ -381,21 +385,22 @@ fun KitchenPane(
             }
         }
         if (shared && people.size > 1) {
-            Text(
-                tr("Shared with ") + people.filter { !it.isMe }.joinToString { personLabel(it, people) },
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                modifier = pad.testTag("sharedWith"),
-            )
+            val with = tr("Shared with ") + people.filter { !it.isMe }.joinToString { personLabel(it, people) }
             val sync by androidx.compose.runtime.produceState<com.jurisgames.olla.core.GroupSync?>(null, node, list.groupId, env.version) {
                 while (true) {
                     value = runCatching { node.groupSync(list.groupId) }.getOrNull()
                     kotlinx.coroutines.delay(15_000)
                 }
             }
-            sync?.let { s -> syncLine(s, node.firstRoundDone())?.let { (text, warn) ->
-                Text(text, style = MaterialTheme.typography.bodySmall, color = if (warn) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+            // one line when all is fine ("Shared with Ana · Sent · ..."); a warning keeps its own red line (U-O19)
+            val line = sync?.let { s -> syncLine(s, node.firstRoundDone()) }
+            Text(if (line != null && !line.second) with + " · " + line.first else with,
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                modifier = pad.testTag("sharedWith"))
+            line?.takeIf { it.second }?.let { (text, _) ->
+                Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error,
                     maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = pad.semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite }.testTag("syncLine"))
-            } }
+            }
         }
         chips?.let { Spacer(Modifier.size(4.dp)); it() }
         val toBuy = shopping.count { it.doneMs == 0uL }
@@ -461,9 +466,15 @@ private fun RecipesTab(env: Env, list: ListItem, accent: Color, onOpen: (String)
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         } else {
-            OutlinedTextField(q, { q = it }, singleLine = true, placeholder = { Text(tr("Search recipes or ingredients")) }, leadingIcon = { Icon(Ic.Search, null) },
-                trailingIcon = { if (q.isNotEmpty()) IconButton(onClick = { q = "" }) { Icon(Ic.Close, tr("Clear")) } },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp).focusRequester(findFocus).testTag("recipeSearch"))
+            // the add button beside the search box: no full-width bar under the list once there are recipes (U-O19)
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(q, { q = it }, singleLine = true, placeholder = { Text(tr("Search recipes or ingredients"), maxLines = 1, overflow = TextOverflow.Ellipsis) }, leadingIcon = { Icon(Ic.Search, null) },
+                    trailingIcon = { if (q.isNotEmpty()) IconButton(onClick = { q = "" }) { Icon(Ic.Close, tr("Clear")) } },
+                    modifier = Modifier.weight(1f).focusRequester(findFocus).testTag("recipeSearch"))
+                Button(onClick = onAdd, contentPadding = PaddingValues(horizontal = 14.dp), modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = tr("Add a recipe") }.testTag("addRecipe")) {
+                    Icon(Ic.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text(tr("Add"))
+                }
+            }
             if (tags.isNotEmpty() || tag.isNotEmpty()) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 // a picked tag that is gone (or past the first 20) keeps its chip, so the filter can be let go
                 if (tag.isNotEmpty() && tags.take(20).none { it.tag == tag }) FilterChip(true, { tag = "" }, label = { Text("#" + tag, maxLines = 1) }, modifier = Modifier.testTag("tag-" + tag))
@@ -483,9 +494,12 @@ private fun RecipesTab(env: Env, list: ListItem, accent: Color, onOpen: (String)
                 item { Spacer(Modifier.size(24.dp)) }
             }
         }
-        HorizontalDivider()
-        Button(onClick = onAdd, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp).heightIn(min = 48.dp).testTag("addRecipe")) {
-            Icon(Ic.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text(tr("Add a recipe"))
+        // no recipes yet: the one big way in
+        if (all.isEmpty()) {
+            HorizontalDivider()
+            Button(onClick = onAdd, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp).heightIn(min = 48.dp).testTag("addRecipe")) {
+                Icon(Ic.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text(tr("Add a recipe"))
+            }
         }
     }
 }
@@ -559,9 +573,10 @@ private fun RecipeEditor(start: RecipeDraft, isNew: Boolean, restored: Boolean, 
     var tags by remember { mutableStateOf(start.tags.joinToString(" ")) }
     var source by remember { mutableStateOf(start.source) }
     var notes by remember { mutableStateOf(start.notes) }
+    var makes by remember { mutableStateOf(start.makes) }
     var asked by remember { mutableStateOf(false) }
     val now = RecipeDraft(name.trim(), serves.toLongOrNull()?.coerceIn(0, 100) ?: 0, mins.toLongOrNull()?.coerceIn(0, 10000) ?: 0, ing, steps,
-        tags.split(' ', ',').map { it.trim().trimStart('#') }.filter { it.isNotEmpty() }, source.trim(), notes)
+        tags.split(' ', ',').map { it.trim().trimStart('#') }.filter { it.isNotEmpty() }, source.trim(), notes, makes.trim())
     val changed = restored || now != start.copy(name = start.name.trim())
     // every change is kept on this device until Save or Discard (U-O3)
     LaunchedEffect(now) { if (changed) onChange(now) }
@@ -588,11 +603,15 @@ private fun RecipeEditor(start: RecipeDraft, isNew: Boolean, restored: Boolean, 
                 supportingText = if (nameMissing) ({ Text(tr("Give it a name")) }) else null,
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences), modifier = Modifier.fillMaxWidth().focusRequester(nameFocus).testTag("recipeName"))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(serves, { v -> serves = v.filter(Char::isDigit).take(3) }, singleLine = true, label = { Text(tr("Servings")) },
+                OutlinedTextField(serves, { v -> serves = v.filter(Char::isDigit).take(3) }, singleLine = true, label = { Text(if (makes.isBlank()) tr("Servings") else tr("How many")) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f).testTag("recipeServes"))
                 OutlinedTextField(mins, { v -> mins = v.filter(Char::isDigit).take(5) }, singleLine = true, label = { Text(tr("Minutes in all")) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f).testTag("recipeMins"))
             }
+            // a batch (cookies, a loaf) says what it makes instead of servings: "Makes 24 cookies"
+            OutlinedTextField(makes, { makes = it.take(40) }, singleLine = true, label = { Text(tr("What it makes (optional)")) },
+                placeholder = { Text(tr("cookies")) }, supportingText = { Text(tr("For a batch: 24 and cookies reads “Makes 24 cookies”. Empty means servings.")) },
+                modifier = Modifier.fillMaxWidth().testTag("recipeMakes"))
             OutlinedTextField(ing, { ing = it }, minLines = 5, label = { Text(tr("Ingredients")) },
                 supportingText = { Text(tr("One per line, amount first (“2 cups flour”). A line ending in : is a heading.")) },
                 modifier = Modifier.fillMaxWidth().testTag("recipeIngredients"))
@@ -674,13 +693,14 @@ private fun RecipeView(env: Env, list: ListItem, r: RecipeItem, cooking: Boolean
                 color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("recipeFacts"))
             if (!cooking) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.testTag("servesRow")) {
                 Column(Modifier.weight(1f)) {
-                    Text(if (r.serves > 0) tr("Servings") else tr("Times the recipe"))
+                    Text(if (r.serves > 0 && r.makes.isNotBlank()) tr("Makes") else if (r.serves > 0) tr("Servings") else tr("Times the recipe"))
                     if (r.serves > 0 && want != r.serves) Text(tr("(recipe: {n})", "n" to r.serves), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                val less = if (r.serves > 0) tr("Fewer servings") else tr("Fewer times")
-                val more = if (r.serves > 0) tr("More servings") else tr("More times")
+                val batch = r.serves > 0 && r.makes.isNotBlank()
+                val less = if (batch) tr("Make fewer") else if (r.serves > 0) tr("Fewer servings") else tr("Fewer times")
+                val more = if (batch) tr("Make more") else if (r.serves > 0) tr("More servings") else tr("More times")
                 IconButton(onClick = { if (want > 1) want-- }, modifier = Modifier.semantics { contentDescription = less }.testTag("servesLess")) { Text("−", style = MaterialTheme.typography.titleLarge) }
-                Text(if (r.serves > 0) want.toString() else "$want×", style = MaterialTheme.typography.titleMedium,
+                Text(if (batch) com.jurisgames.olla.core.yieldText(want, r.makes) else if (r.serves > 0) want.toString() else "$want×", style = MaterialTheme.typography.titleMedium,
                     modifier = Modifier.widthIn(min = 32.dp).semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite }.testTag("servesWant"))
                 IconButton(onClick = { if (want < 100) want++ }, modifier = Modifier.semantics { contentDescription = more }.testTag("servesMore")) { Text("+", style = MaterialTheme.typography.titleLarge) }
             }
@@ -692,7 +712,7 @@ private fun RecipeView(env: Env, list: ListItem, r: RecipeItem, cooking: Boolean
             if (cooking) Text(tr("Cooking: the screen stays on. Tap a step when it's done."), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (timerEnd > 0) CountdownRow(timerLabel, timerEnd, onDone = { say(tr("Time's up: {what}", "what" to timerLabel)); timerEnd = 0 }, onStop = { timerEnd = 0 })
             if (lines.isNotEmpty()) {
-                Text(tr("Ingredients") + (if (cooking && r.serves > 0) " · " + tr("for {n}", "n" to want) else if (cooking && want > 1) " · $want×" else ""),
+                Text(tr("Ingredients") + (if (cooking && r.serves > 0 && r.makes.isNotBlank()) " · " + com.jurisgames.olla.core.yieldText(want, r.makes) else if (cooking && r.serves > 0) " · " + tr("for {n}", "n" to want) else if (cooking && want > 1) " · $want×" else ""),
                     style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp).semantics { heading() })
                 lines.forEachIndexed { i, l ->
                     if (l.endsWith(":")) Text(l, fontWeight = FontWeight.SemiBold, fontSize = big, modifier = Modifier.padding(top = 4.dp))
@@ -1080,7 +1100,7 @@ object Drafts {
     fun save(dataDir: String, listId: String, id: String?, d: RecipeDraft) = runCatching {
         val p = java.util.Properties()
         p["id"] = id.orEmpty(); p["name"] = d.name; p["serves"] = d.serves.toString(); p["mins"] = d.mins.toString()
-        p["ingredients"] = d.ingredients; p["steps"] = d.steps; p["tags"] = d.tags.joinToString(" "); p["source"] = d.source; p["notes"] = d.notes
+        p["ingredients"] = d.ingredients; p["steps"] = d.steps; p["tags"] = d.tags.joinToString(" "); p["source"] = d.source; p["notes"] = d.notes; p["makes"] = d.makes
         val f = file(dataDir, listId)
         val tmp = java.io.File(f.path + ".tmp")
         tmp.writer(Charsets.UTF_8).use { p.store(it, null) }
@@ -1093,7 +1113,7 @@ object Drafts {
         val p = java.util.Properties().apply { f.reader(Charsets.UTF_8).use { load(it) } }
         fun g(k: String) = p.getProperty(k).orEmpty()
         g("id").ifEmpty { null } to RecipeDraft(g("name"), g("serves").toLongOrNull() ?: 0, g("mins").toLongOrNull() ?: 0, g("ingredients"), g("steps"),
-            g("tags").split(' ').filter { it.isNotEmpty() }, g("source"), g("notes"))
+            g("tags").split(' ').filter { it.isNotEmpty() }, g("source"), g("notes"), g("makes"))
     }.getOrNull()
 
     fun clear(dataDir: String, listId: String) { runCatching { file(dataDir, listId).delete() } }
@@ -1150,7 +1170,7 @@ private const val PAGE_STYLE = "<style>body{font-family:sans-serif;font-size:13p
 fun recipeHtml(r: RecipeItem, want: Long): String {
     val base = if (r.serves > 0) r.serves else 1L
     val sb = StringBuilder("<html><head><meta charset=\"utf-8\">$PAGE_STYLE</head><body><h1>").append(esc(r.name)).append("</h1>")
-    val facts = listOfNotNull(if (r.serves > 0) servesText(want) else if (want > 1) "$want×" else null, r.mins.takeIf { it > 0 }?.let(::minsText)).joinToString(" · ")
+    val facts = listOfNotNull(if (r.serves > 0) amountText(r, want) else if (want > 1) "$want×" else null, r.mins.takeIf { it > 0 }?.let(::minsText)).joinToString(" · ")
     if (facts.isNotEmpty()) sb.append("<p class=\"facts\">").append(esc(facts)).append("</p>")
     val ing = r.ingredients.lines().map { it.trim().trimStart('-', '*', '•', ' ') }.filter { it.isNotEmpty() }
     if (ing.isNotEmpty()) {
@@ -1185,7 +1205,7 @@ fun shopHtml(listName: String, toBuy: List<ShopItem>): String {
 /** The recipe as text to send, for the servings on screen (U-O4). */
 fun recipeShareText(r: RecipeItem, want: Long): String {
     val base = if (r.serves > 0) r.serves else 1L
-    val facts = listOfNotNull(if (r.serves > 0) servesText(want) else null, r.mins.takeIf { it > 0 }?.let(::minsText)).joinToString(" · ")
+    val facts = listOfNotNull(if (r.serves > 0) amountText(r, want) else null, r.mins.takeIf { it > 0 }?.let(::minsText)).joinToString(" · ")
     val ing = r.ingredients.lines().map { it.trim().trimStart('-', '*', '•', ' ') }.filter { it.isNotEmpty() }
         .joinToString("\n") { if (it.endsWith(":")) it else "• " + scaleLine(it, base, want) }
     var n = 0

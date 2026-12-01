@@ -240,6 +240,46 @@ pub fn minutes(s: &str) -> i64 {
     if t.contains('H') && !t.contains("MIN") { (n * 60).clamp(0, MAX_MINS) } else { n.clamp(0, MAX_MINS) }
 }
 
+/// What a yield says it makes, after its number: "Makes 24 cookies" -> "cookies", "12 alfajores" -> "alfajores";
+/// servings words ("4 servings", "6 to 8 people", "para 4 personas") and a bare number say nothing.
+pub fn makes_of(text: &str) -> String {
+    const SERVINGS: [&str; 14] = ["serving", "servings", "serves", "people", "persons", "portions", "portion", "porciones", "porcion", "personas", "persona", "raciones", "racion", "comensales"];
+    let t = text.trim();
+    let Some(start) = t.find(|c: char| c.is_ascii_digit()) else { return String::new() };
+    let mut words = t[start..].split_whitespace().peekable();
+    words.next(); // the number ("24", "6-8")
+    // a range: "6 to 8 cookies", "6 a 8", "6 - 8"
+    while let Some(w) = words.peek() {
+        if ["to", "a", "o", "or", "-", "–"].contains(w) || w.chars().all(|c| c.is_ascii_digit() || c == '-') {
+            words.next();
+        } else {
+            break;
+        }
+    }
+    let mut out = Vec::new();
+    for w in words.take(3) {
+        let w = w.trim_matches(|c: char| !c.is_alphanumeric());
+        if w.is_empty() || !w.chars().all(char::is_alphabetic) {
+            break;
+        }
+        out.push(w.to_string());
+    }
+    let noun = out.join(" ");
+    let first = crate::kitchen::fold(out.first().map(String::as_str).unwrap_or(""));
+    if noun.is_empty() || SERVINGS.contains(&first.as_str()) {
+        return String::new();
+    }
+    crate::clean_to(&noun, crate::kitchen::MAX_MAKES)
+}
+
+/// What a `recipeYield` makes: the first entry that names something (["24", "24 cookies"] -> "cookies").
+fn makes(v: &Value) -> String {
+    match v {
+        Value::Array(a) => a.iter().map(makes).find(|m| !m.is_empty()).unwrap_or_default(),
+        other => makes_of(&text_of(other)),
+    }
+}
+
 /// Servings in a `recipeYield` ("4", "4 servings", ["4", "4 servings"], 6, "Makes 12 cookies" -> 12).
 fn servings(v: &Value) -> i64 {
     let s = match v {
@@ -320,6 +360,7 @@ fn draft(r: &Value) -> Draft {
     Draft {
         name: crate::clean_to(&name, MAX_NAME),
         serves: get("recipeYield").or_else(|| get("yield")).map(servings).unwrap_or(0),
+        makes: get("recipeYield").or_else(|| get("yield")).map(makes).unwrap_or_default(),
         mins,
         ingredients: clean_text(&ing.join("\n"), MAX_TEXT),
         steps: clean_text(&steps.join("\n"), MAX_TEXT),
@@ -360,6 +401,7 @@ pub fn from_text(text: &str) -> Draft {
     let (mut ing, mut steps, mut notes) = (Vec::new(), Vec::new(), Vec::new());
     let has_headings = part != "notes" || rest.iter().any(|l| heading(l).is_some());
     let mut serves = 0;
+    let mut makes = String::new();
     for l in rest {
         if let Some(h) = heading(l) {
             part = h;
@@ -369,6 +411,7 @@ pub fn from_text(text: &str) -> Draft {
         if serves == 0 && part == "notes" {
             if let Some(n) = serves_line(l) {
                 serves = n;
+                makes = makes_of(l); // "Makes 24 cookies" -> "cookies"
                 continue;
             }
         }
@@ -393,6 +436,7 @@ pub fn from_text(text: &str) -> Draft {
         steps: steps.join("\n"),
         notes: notes.join("\n"),
         serves,
+        makes,
         ..Default::default()
     }
 }
@@ -448,6 +492,18 @@ Agregar la cebolla.");
 Pasos
 Batir.");
         assert_eq!((h.name.as_str(), h.ingredients.as_str(), h.steps.as_str()), ("", "2 huevos", "Batir."));
+    }
+
+    #[test]
+    fn a_yield_says_what_it_makes() {
+        // pinned: what a yield line names after its number; servings words name nothing
+        for (t, want) in [("Makes 24 cookies", "cookies"), ("12 alfajores", "alfajores"), ("4 servings", ""), ("6 to 8 people", ""),
+            ("Para 4 personas", ""), ("8", ""), ("2 loaves (1 kg each)", "loaves"), ("Rinde 20 galletitas de avena", "galletitas de avena")] {
+            assert_eq!(makes_of(t), want, "{t}");
+        }
+        let d = from_text("Cookies\nMakes 24 cookies\nIngredients\n2 cups flour");
+        assert_eq!((d.serves, d.makes.as_str()), (24, "cookies"));
+        assert_eq!(from_text("Guiso\nPara 6 personas\n1 cebolla").makes, "");
     }
 
     #[test]

@@ -761,6 +761,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_kt_ffi_checksum_func_week_start(
     ): Int
+    external fun uniffi_kt_ffi_checksum_func_yield_text(
+    ): Int
     external fun uniffi_kt_ffi_checksum_func_set_key_vault(
     ): Int
     external fun uniffi_kt_ffi_checksum_method_ktlistener_on_change(
@@ -1297,6 +1299,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_kt_ffi_fn_func_week_start(`day`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    external fun uniffi_kt_ffi_fn_func_yield_text(`n`: Long,`makes`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     external fun uniffi_kt_ffi_fn_func_set_key_vault(`vault`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
     external fun ffi_kt_ffi_rustbuffer_alloc(`size`: Long,uniffi_out_err: UniffiRustCallStatus, 
@@ -1470,6 +1474,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_kt_ffi_checksum_func_week_start() and 0xFFFF) != 2326) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_kt_ffi_checksum_func_yield_text() and 0xFFFF) != 6259) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_kt_ffi_checksum_func_set_key_vault() and 0xFFFF) != 50155) {
@@ -6875,6 +6882,11 @@ data class RecipeDraft (
     var `source`: kotlin.String
     , 
     var `notes`: kotlin.String
+    , 
+    /**
+     * What a batch makes ("cookies"); "" = servings.
+     */
+    var `makes`: kotlin.String = "" 
     
 ){
     
@@ -6899,6 +6911,7 @@ public object FfiConverterTypeRecipeDraft: FfiConverterRustBuffer<RecipeDraft> {
             FfiConverterSequenceString.read(buf),
             FfiConverterString.read(buf),
             FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
         )
     }
 
@@ -6910,7 +6923,8 @@ public object FfiConverterTypeRecipeDraft: FfiConverterRustBuffer<RecipeDraft> {
             FfiConverterString.allocationSize(value.`steps`) +
             FfiConverterSequenceString.allocationSize(value.`tags`) +
             FfiConverterString.allocationSize(value.`source`) +
-            FfiConverterString.allocationSize(value.`notes`)
+            FfiConverterString.allocationSize(value.`notes`) +
+            FfiConverterString.allocationSize(value.`makes`)
     )
 
     override fun write(value: RecipeDraft, buf: ByteBuffer) {
@@ -6922,6 +6936,7 @@ public object FfiConverterTypeRecipeDraft: FfiConverterRustBuffer<RecipeDraft> {
             FfiConverterSequenceString.write(value.`tags`, buf)
             FfiConverterString.write(value.`source`, buf)
             FfiConverterString.write(value.`notes`, buf)
+            FfiConverterString.write(value.`makes`, buf)
     }
 }
 
@@ -6958,6 +6973,11 @@ data class RecipeItem (
     var `createdMs`: kotlin.ULong
     , 
     var `editedMs`: kotlin.ULong
+    , 
+    /**
+     * What a batch makes ("cookies"): serves is then how many; "" = serves is servings.
+     */
+    var `makes`: kotlin.String
     
 ){
     
@@ -6985,6 +7005,7 @@ public object FfiConverterTypeRecipeItem: FfiConverterRustBuffer<RecipeItem> {
             FfiConverterString.read(buf),
             FfiConverterULong.read(buf),
             FfiConverterULong.read(buf),
+            FfiConverterString.read(buf),
         )
     }
 
@@ -6999,7 +7020,8 @@ public object FfiConverterTypeRecipeItem: FfiConverterRustBuffer<RecipeItem> {
             FfiConverterString.allocationSize(value.`source`) +
             FfiConverterString.allocationSize(value.`notes`) +
             FfiConverterULong.allocationSize(value.`createdMs`) +
-            FfiConverterULong.allocationSize(value.`editedMs`)
+            FfiConverterULong.allocationSize(value.`editedMs`) +
+            FfiConverterString.allocationSize(value.`makes`)
     )
 
     override fun write(value: RecipeItem, buf: ByteBuffer) {
@@ -7014,6 +7036,7 @@ public object FfiConverterTypeRecipeItem: FfiConverterRustBuffer<RecipeItem> {
             FfiConverterString.write(value.`notes`, buf)
             FfiConverterULong.write(value.`createdMs`, buf)
             FfiConverterULong.write(value.`editedMs`, buf)
+            FfiConverterString.write(value.`makes`, buf)
     }
 }
 
@@ -9207,6 +9230,21 @@ public object FfiConverterSequenceTypeThemeItem: FfiConverterRustBuffer<List<The
     
         
         FfiConverterString.lower(`day`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * "24 cookies", "1 cookie": how many a batch makes, the noun agreeing with the number.
+         */ fun `yieldText`(`n`: kotlin.Long, `makes`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_kt_ffi_fn_func_yield_text(
+    
+        
+        FfiConverterLong.lower(`n`),
+        FfiConverterString.lower(`makes`),_status)
 }
     )
     }

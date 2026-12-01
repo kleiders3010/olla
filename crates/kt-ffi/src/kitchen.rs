@@ -24,6 +24,8 @@ pub struct RecipeItem {
     pub notes: String,
     pub created_ms: u64,
     pub edited_ms: u64,
+    /// What a batch makes ("cookies"): serves is then how many; "" = serves is servings.
+    pub makes: String,
 }
 
 /// A recipe being written or read from a page (no id yet).
@@ -37,6 +39,9 @@ pub struct RecipeDraft {
     pub tags: Vec<String>,
     pub source: String,
     pub notes: String,
+    /// What a batch makes ("cookies"); "" = servings.
+    #[uniffi(default = "")]
+    pub makes: String,
 }
 
 #[derive(Clone, Debug, uniffi::Record)]
@@ -89,15 +94,15 @@ fn imported(r: k::Imported) -> RecipesImported {
 }
 
 fn item(r: k::Recipe) -> RecipeItem {
-    RecipeItem { id: r.id, name: r.name, serves: r.serves, mins: r.mins, ingredients: r.ingredients, steps: r.steps, tags: r.tags, source: r.source, notes: r.notes, created_ms: r.created, edited_ms: r.edited }
+    RecipeItem { id: r.id, name: r.name, serves: r.serves, mins: r.mins, ingredients: r.ingredients, steps: r.steps, tags: r.tags, source: r.source, notes: r.notes, created_ms: r.created, edited_ms: r.edited, makes: r.makes }
 }
 
 fn draft_of(d: k::Draft) -> RecipeDraft {
-    RecipeDraft { name: d.name, serves: d.serves, mins: d.mins, ingredients: d.ingredients, steps: d.steps, tags: d.tags, source: d.source, notes: d.notes }
+    RecipeDraft { name: d.name, serves: d.serves, mins: d.mins, ingredients: d.ingredients, steps: d.steps, tags: d.tags, source: d.source, notes: d.notes, makes: d.makes }
 }
 
 fn draft(d: &RecipeDraft) -> k::Draft {
-    k::Draft { name: d.name.clone(), serves: d.serves, mins: d.mins, ingredients: d.ingredients.clone(), steps: d.steps.clone(), tags: d.tags.clone(), source: d.source.clone(), notes: d.notes.clone() }
+    k::Draft { name: d.name.clone(), serves: d.serves, mins: d.mins, ingredients: d.ingredients.clone(), steps: d.steps.clone(), tags: d.tags.clone(), source: d.source.clone(), notes: d.notes.clone(), makes: d.makes.clone() }
 }
 
 fn meal(m: k::Meal) -> MealItem {
@@ -120,6 +125,12 @@ fn now_ms() -> u64 {
 #[uniffi::export]
 pub fn scale_ingredient(line: String, recipe_serves: i64, want: i64) -> String {
     k::scale_line(&line, k::factor(recipe_serves, want))
+}
+
+/// "24 cookies", "1 cookie": how many a batch makes, the noun agreeing with the number.
+#[uniffi::export]
+pub fn yield_text(n: i64, makes: String) -> String {
+    k::yield_text(n, &makes)
 }
 
 /// The lines of a recipe's ingredients that are things to buy.

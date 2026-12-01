@@ -3,7 +3,8 @@
 //!
 //! Schema (root maps of the document, carried through epochs and rebases like any root map):
 //! - `meta`: `name` (the kitchen)
-//! - `recipe`: recipe id -> map { `name`, `serves` (0 = not said), `mins` (total time, 0 = not said), `ing`
+//! - `recipe`: recipe id -> map { `name`, `serves` (0 = not said; with `makes`, how many it makes), `makes` (what a
+//!   batch makes, "cookies"; "" = servings), `mins` (total time, 0 = not said), `ing`
 //!   (ingredients, one per line; a line ending in ':' is a heading), `steps` (one per line), `tags` (space-separated,
 //!   lowercase), `src` (the page it came from), `notes`, `created`, `edited` (ms), `gone` (ms when deleted; 0 = here) }
 //! - `plan`: meal id -> map { `d` (day "YYYY-MM-DD"), `meal` ([`MEALS`]), `r` (recipe id, "" = free text), `text`
@@ -34,6 +35,8 @@ pub const MAX_MEALS: usize = 20_000;
 pub const MAX_ITEMS: usize = 2_000;
 pub const MAX_SERVES: i64 = 100;
 pub const MAX_MINS: i64 = 10_000;
+/// What a batch makes ("cookies").
+pub const MAX_MAKES: usize = 40;
 pub const MEALS: [&str; 4] = ["breakfast", "lunch", "dinner", "other"];
 
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
@@ -41,6 +44,8 @@ pub struct Recipe {
     pub id: String,
     pub name: String,
     pub serves: i64,
+    /// What it makes ("cookies"): `serves` is then how many; "" = `serves` is servings.
+    pub makes: String,
     pub mins: i64,
     pub ingredients: String,
     pub steps: String,
@@ -255,6 +260,7 @@ fn read_recipe(id: String, m: &LoroMap) -> Option<Recipe> {
         id,
         name,
         serves: i(m, "serves").clamp(0, MAX_SERVES),
+        makes: crate::clean_to(&s(m, "makes"), MAX_MAKES),
         mins: i(m, "mins").clamp(0, MAX_MINS),
         ingredients: clean_text(&s(m, "ing"), MAX_TEXT),
         steps: clean_text(&s(m, "steps"), MAX_TEXT),
@@ -502,6 +508,45 @@ fn agree(rest: &str, amount: f64) -> String {
     format!("{}{}{}", &rest[..lead], w, &body[end..])
 }
 
+/// "24 cookies", "1 cookie", "12 alfajores", "1 alfajor": how many a batch makes, the noun agreeing with the number.
+/// A noun of [NOUNS] uses its pair; otherwise, for one, the first word ending in s is made singular (cookies -> cookie,
+/// galletitas -> galletita, alfajores -> alfajor, loaves -> loaf).
+pub fn yield_text(n: i64, makes: &str) -> String {
+    let makes = makes.trim();
+    if n != 1 {
+        return format!("{n} {makes}");
+    }
+    let known = agree(&format!(" {makes}"), 1.0);
+    if known.trim() != makes {
+        return format!("1{known}");
+    }
+    let mut done = false;
+    let words: Vec<String> = makes
+        .split(' ')
+        .map(|w| {
+            if done || w.chars().count() < 3 || !w.ends_with('s') {
+                return w.to_string();
+            }
+            done = true;
+            one_of(w)
+        })
+        .collect();
+    format!("1 {}", words.join(" "))
+}
+
+fn one_of(w: &str) -> String {
+    let low = w.to_lowercase();
+    if low.ends_with("aves") {
+        return format!("{}f", &w[..w.len() - 3]); // loaves -> loaf, halves -> half
+    }
+    // Spanish -es after r, l, d, j: alfajores -> alfajor (not after n: scones -> scone)
+    let b = low.as_bytes();
+    if low.ends_with("es") && b.len() > 3 && b"rldj".contains(&b[b.len() - 3]) && b"aeiou".contains(&b[b.len() - 4]) {
+        return w[..w.len() - 2].to_string();
+    }
+    w[..w.len() - 1].to_string()
+}
+
 /// How many times the recipe's servings `want` is (1 when either is not said).
 pub fn factor(recipe_serves: i64, want: i64) -> f64 {
     if recipe_serves > 0 && want > 0 { want as f64 / recipe_serves as f64 } else { 1.0 }
@@ -519,6 +564,8 @@ pub struct Draft {
     pub tags: Vec<String>,
     pub source: String,
     pub notes: String,
+    /// What it makes ("cookies"); "" = servings.
+    pub makes: String,
 }
 
 /// Create (id None) or change a recipe. Only fields that changed are written. Returns its id.
@@ -556,6 +603,12 @@ pub fn set_recipe(doc: &LoroDoc, id: Option<&str>, d: &Draft, now_ms: u64) -> Re
             m.insert(k, v.as_str()).map_err(loro)?;
             changed = true;
         }
+    }
+    // a recipe from before `makes` has none: written only when it says something, so saving it unchanged stays a no-op
+    let makes = crate::clean_to(&d.makes, MAX_MAKES);
+    if s(&m, "makes") != makes {
+        m.insert("makes", makes.as_str()).map_err(loro)?;
+        changed = true;
     }
     for (k, v) in [("serves", d.serves), ("mins", d.mins)] {
         if i(&m, k) != v || m.get(k).is_none() {
@@ -877,7 +930,7 @@ pub fn kept_authors(_before: &LoroDoc, _prior: &Authors) -> Vec<u8> {
 pub fn export_json(v: &[Recipe]) -> String {
     let list: Vec<serde_json::Value> = v
         .iter()
-        .map(|r| serde_json::json!({"id": r.id, "name": r.name, "serves": r.serves, "mins": r.mins, "ingredients": r.ingredients, "steps": r.steps, "tags": r.tags, "source": r.source, "notes": r.notes, "created": r.created, "edited": r.edited}))
+        .map(|r| serde_json::json!({"id": r.id, "name": r.name, "serves": r.serves, "makes": r.makes, "mins": r.mins, "ingredients": r.ingredients, "steps": r.steps, "tags": r.tags, "source": r.source, "notes": r.notes, "created": r.created, "edited": r.edited}))
         .collect();
     serde_json::to_string_pretty(&serde_json::json!({"app": "olla", "v": 1, "recipes": list})).unwrap_or_default()
 }
@@ -934,6 +987,7 @@ pub fn import_json(doc: &LoroDoc, json: &str, now_ms: u64) -> Result<Imported> {
             tags: x.get("tags").and_then(|t| t.as_array()).map(|a| a.iter().filter_map(|t| t.as_str().map(str::to_string)).collect()).unwrap_or_default(),
             source: st("source"),
             notes: st("notes"),
+            makes: st("makes"),
         };
         if crate::clean_to(&d.name, MAX_NAME).is_empty() {
             r.skipped += 1;
@@ -945,7 +999,7 @@ pub fn import_json(doc: &LoroDoc, json: &str, now_ms: u64) -> Result<Imported> {
             // keep the file's id, so a second import of the same file is recognised
             if let Some(m) = child(doc, "recipe", &new) {
                 let copy = doc.get_map("recipe").insert_container(&id, LoroMap::new()).map_err(loro)?;
-                for k in ["name", "ing", "steps", "tags", "src", "notes"] {
+                for k in ["name", "makes", "ing", "steps", "tags", "src", "notes"] {
                     copy.insert(k, s(&m, k).as_str()).map_err(loro)?;
                 }
                 for k in ["serves", "mins"] {
@@ -967,7 +1021,9 @@ pub fn import_json(doc: &LoroDoc, json: &str, now_ms: u64) -> Result<Imported> {
 pub fn recipe_text(r: &Recipe, serves_word: &str, mins_word: &str, ing_word: &str, steps_word: &str) -> String {
     let mut out = format!("{}\n", r.name);
     let mut facts = Vec::new();
-    if r.serves > 0 {
+    if r.serves > 0 && !r.makes.is_empty() {
+        facts.push(yield_text(r.serves, &r.makes)); // "24 cookies"
+    } else if r.serves > 0 {
         facts.push(format!("{serves_word} {}", r.serves));
     }
     if r.mins > 0 {
@@ -1187,5 +1243,35 @@ mod tests {
         let again = import_json(&b, &json, 11).unwrap();
         assert_eq!((again.added, again.same), (2, 0)); // pinned: importing again after Undo brings them back
         assert_eq!(recipes(&b).len(), 3);
+    }
+}
+
+#[cfg(test)]
+mod makes_tests {
+    use super::*;
+
+    #[test]
+    fn a_batch_says_what_it_makes() {
+        // pinned: the noun agrees with how many (a NOUNS pair, else the s comes off)
+        for (n, m, want) in [(24, "cookies", "24 cookies"), (1, "cookies", "1 cookie"), (1, "alfajores", "1 alfajor"), (1, "loaves", "1 loaf"),
+            (1, "huevos", "1 huevo"), (1, "small muffins", "1 small muffin"), (1, "galletitas de avena", "1 galletita de avena"), (2, "scones", "2 scones")] {
+            assert_eq!(yield_text(n, m), want);
+        }
+    }
+
+    #[test]
+    fn makes_is_kept_saved_and_exported() {
+        let doc = LoroDoc::new();
+        let id = set_recipe(&doc, None, &Draft { name: "Cookies".into(), serves: 24, makes: "cookies".into(), ..Default::default() }, 1).unwrap();
+        let r = recipes(&doc).into_iter().find(|r| r.id == id).unwrap();
+        assert_eq!((r.serves, r.makes.as_str()), (24, "cookies"));
+        assert!(recipe_text(&r, "Serves", "min", "Ingredients", "Steps").contains("24 cookies"));
+        let other = LoroDoc::new();
+        import_json(&other, &export_json(&[r]), 2).unwrap();
+        assert_eq!(recipes(&other)[0].makes, "cookies");
+        // a recipe saved again unchanged stays unchanged
+        let before = recipes(&doc)[0].edited;
+        set_recipe(&doc, Some(&id), &Draft { name: "Cookies".into(), serves: 24, makes: "cookies".into(), ..Default::default() }, 9).unwrap();
+        assert_eq!(recipes(&doc)[0].edited, before);
     }
 }

@@ -1,6 +1,7 @@
 package com.jurisgames.olla.desktop
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -112,6 +113,27 @@ class DesktopReviewLeftoversTest {
         }
         rule.waitForIdle()
         rule.onNodeWithTag("stepNow").assertIsDisplayed()
+    }
+
+    @Test
+    fun aBatchSaysWhatItMakes() {
+        val n = node()
+        val l = n.createList(null, "Ours")
+        File(n.dataDir(), "ui-last-list").writeText(l.id)
+        n.setRecipe(l.id, null, RecipeDraft("Cookies", 24, 0, "2 cups flour", "Bake.", emptyList(), "", "", "cookies"))
+        // a page's "Makes 24 cookies" and a paste's line both bring the noun
+        check(com.jurisgames.olla.core.recipeFromText("Cookies\nMakes 24 cookies\nIngredients\n2 cups flour").makes == "cookies") // pinned: the noun after a yield number is what it makes
+        check(com.jurisgames.olla.core.yieldText(1, "cookies") == "1 cookie") // pinned: the noun agrees with one
+        rule.setContent { OllaApp(n) }
+        waitTag("recipe-Cookies")
+        rule.onNodeWithTag("recipe-Cookies").performClick()
+        waitTag("servesWant")
+        rule.onNodeWithTag("servesWant", useUnmergedTree = true).assertTextEquals("24 cookies")
+        repeat(12) { rule.onNodeWithTag("servesLess").performClick() }
+        rule.onNodeWithTag("servesWant", useUnmergedTree = true).assertTextEquals("12 cookies")
+        val r = n.recipes(l.id).single()
+        check(com.jurisgames.olla.ui.factsLine(r) == "Makes 24 cookies") { com.jurisgames.olla.ui.factsLine(r) } // pinned: a batch reads "Makes N noun"
+        check("Makes 12 cookies" in recipeHtml(r, 12) && "1 cup flour" in recipeHtml(r, 12)) { recipeHtml(r, 12) }
     }
 
     @Test
