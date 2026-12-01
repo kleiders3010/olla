@@ -448,6 +448,7 @@ pub fn scale_line(line: &str, factor: f64) -> String {
     let Some((a, n)) = lead_number(t) else { return line.to_string() };
     let comma = t[..n].contains(',');
     let mut out = show_amount(a * factor, comma);
+    let mut last = a * factor;
     let mut rest = &t[n..];
     // a range: "2-3", "2 - 3", "2 to 3", "2 a 3"
     for sep in ["-", " - ", "–", " to ", " a "] {
@@ -455,13 +456,50 @@ pub fn scale_line(line: &str, factor: f64) -> String {
             if let Some((b, m)) = lead_number(r) {
                 out.push_str(sep);
                 out.push_str(&show_amount(b * factor, comma));
+                last = b * factor;
                 rest = &r[m..];
                 break;
             }
         }
     }
-    out.push_str(rest);
+    out.push_str(&agree(rest, last));
     out
+}
+
+/// Common units and foods in singular and plural (U-O16: "2 huevos" x 0.5 is "1 huevo", "1 cup" x 2 is "2 cups").
+const NOUNS: [(&str, &str); 40] = [
+    ("cup", "cups"), ("can", "cans"), ("clove", "cloves"), ("egg", "eggs"), ("tablespoon", "tablespoons"),
+    ("teaspoon", "teaspoons"), ("slice", "slices"), ("onion", "onions"), ("potato", "potatoes"), ("tomato", "tomatoes"),
+    ("carrot", "carrots"), ("pinch", "pinches"), ("package", "packages"), ("stick", "sticks"), ("lemon", "lemons"),
+    ("taza", "tazas"), ("lata", "latas"), ("diente", "dientes"), ("huevo", "huevos"), ("cucharada", "cucharadas"),
+    ("cucharadita", "cucharaditas"), ("rodaja", "rodajas"), ("feta", "fetas"), ("cebolla", "cebollas"), ("papa", "papas"),
+    ("zanahoria", "zanahorias"), ("tomate", "tomates"), ("pizca", "pizcas"), ("sobre", "sobres"), ("paquete", "paquetes"),
+    ("unidad", "unidades"), ("limón", "limones"), ("pechuga", "pechugas"), ("cabeza", "cabezas"), ("hoja", "hojas"),
+    ("vaso", "vasos"), ("pocillo", "pocillos"), ("ramita", "ramitas"), ("pan", "panes"), ("banana", "bananas"),
+];
+
+/// The first word of `rest` in singular for an amount up to 1, plural above it, when it is one of `NOUNS`.
+fn agree(rest: &str, amount: f64) -> String {
+    let lead = rest.len() - rest.trim_start().len();
+    if lead == 0 {
+        return rest.to_string(); // "200g": a unit glued to the number is left alone
+    }
+    let body = &rest[lead..];
+    let end = body.find(|c: char| !c.is_alphabetic()).unwrap_or(body.len());
+    let word = &body[..end];
+    let low = word.to_lowercase();
+    let one = amount <= 1.0 + 1e-9;
+    let Some(&(sg, pl)) = NOUNS.iter().find(|(sg, pl)| low == *sg || low == *pl) else { return rest.to_string() };
+    let want = if one { sg } else { pl };
+    if low == want {
+        return rest.to_string();
+    }
+    let mut w: String = want.to_string();
+    if word.chars().next().is_some_and(char::is_uppercase) {
+        let mut c = w.chars();
+        w = c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default();
+    }
+    format!("{}{}{}", &rest[..lead], w, &body[end..])
 }
 
 /// How many times the recipe's servings `want` is (1 when either is not said).
@@ -1000,13 +1038,22 @@ mod tests {
         assert_eq!(scale_line("2 cups flour", 2.0), "4 cups flour");
         assert_eq!(scale_line("1/2 tsp salt", 2.0), "1 tsp salt");
         assert_eq!(scale_line("1 1/2 cups milk", 2.0), "3 cups milk");
-        assert_eq!(scale_line("1½ cups milk", 0.5), "3/4 cups milk");
+        assert_eq!(scale_line("1½ cups milk", 0.5), "3/4 cup milk");
+        // singular up to 1, plural above (U-O16); words it doesn't know are left as written
+        assert_eq!(scale_line("2 huevos", 0.5), "1 huevo");
+        assert_eq!(scale_line("1 cup sugar", 2.0), "2 cups sugar");
+        assert_eq!(scale_line("1 Taza de harina", 3.0), "3 Tazas de harina");
+        assert_eq!(scale_line("1-2 dientes de ajo", 0.5), "1/2-1 diente de ajo");
+        assert_eq!(scale_line("2 limones", 2.0), "4 limones");
+        assert_eq!(scale_line("4 cups flour", 0.25), "1 cup flour");
+        assert_eq!(scale_line("2 cupcakes", 0.5), "1 cupcakes");
+        assert_eq!(scale_line("2 papas", 1.0), "2 papas");
         assert_eq!(scale_line("½ onion", 2.0), "1 onion");
         assert_eq!(scale_line("200 g butter", 1.5), "300 g butter");
         assert_eq!(scale_line("1,5 kg de papas", 2.0), "3 kg de papas");
         assert_eq!(scale_line("0,5 l de leche", 3.0), "1 1/2 l de leche");
         assert_eq!(scale_line("2-3 cloves garlic", 2.0), "4-6 cloves garlic");
-        assert_eq!(scale_line("3 eggs", 1.0 / 3.0), "1 eggs");
+        assert_eq!(scale_line("3 eggs", 1.0 / 3.0), "1 egg"); // U-O16: singular for one
         assert_eq!(scale_line("salt to taste", 2.0), "salt to taste");
         assert_eq!(scale_line("2 cups flour", 1.0), "2 cups flour");
         // pinned: 1 egg for 3 instead of 4 -> 3/4
@@ -1038,7 +1085,7 @@ mod tests {
         let r = set_recipe(&doc, None, &d, 1).unwrap();
         assert_eq!(add_recipe_to_list(&doc, &r, 4, 2).unwrap(), 3);
         let names: Vec<String> = items(&doc).into_iter().map(|x| x.name).collect();
-        assert_eq!(names, vec!["4 cups flour", "2 egg", "Milk"]);
+        assert_eq!(names, vec!["4 cups flour", "2 eggs", "Milk"]); // U-O16: plural above one
         // the same again for 4: nothing new; "milk" in another case is the same line
         assert_eq!(add_recipe_to_list(&doc, &r, 4, 3).unwrap(), 0);
         assert_eq!(add_items(&doc, &["MILK".into(), "Bread".into()], "", 4).unwrap(), 1);

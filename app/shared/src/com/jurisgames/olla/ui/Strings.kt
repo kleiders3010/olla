@@ -336,6 +336,19 @@ val ES: Map<String, String> = mapOf(
     "Add to the list" to "Agregar a la lista",
     "Nothing to buy. Add things here, or from a recipe or the week's plan." to "Nada para comprar. Agregá cosas acá, o desde una receta o el plan de la semana.",
     "Removed {name}" to "Se quitó {name}",
+    "Meat and fish" to "Carnes y pescados", // built: aisle names from AISLES
+    "Fruit and vegetables" to "Verdulería", // built: aisle names from AISLES
+    "Bread" to "Panadería", // built: aisle names from AISLES
+    "Dairy and eggs" to "Lácteos y huevos", // built: aisle names from AISLES
+    "Frozen" to "Congelados", // built: aisle names from AISLES
+    "Pantry" to "Almacén", // built: aisle names from AISLES
+    "Everything else" to "Lo demás", // built: aisle names from AISLES
+    "Print the shopping list" to "Imprimir la lista de compras",
+    "Shopping list" to "Lista de compras",
+    "Print" to "Imprimir",
+    "Hide earlier days" to "Ocultar los días anteriores",
+    "Show yesterday" to "Mostrar ayer",
+    "Show earlier days ({n})" to "Mostrar los días anteriores ({n})",
     "In the cart: 1" to "En el carrito: 1",
     "In the cart: {n}" to "En el carrito: {n}",
     "Cleared 1 thing from the list" to "Se sacó 1 cosa de la lista",

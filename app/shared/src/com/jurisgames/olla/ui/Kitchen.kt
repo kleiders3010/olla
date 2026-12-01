@@ -53,6 +53,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -337,6 +339,12 @@ fun KitchenPane(
                     if (PhoneHooks.askNotifications != null) item(tr("Reminders"), "menuReminders") { reminders = true }
                     item(tr("Rename"), "menuRename", listMenu.rename)
                     item(tr("Color and icon"), "styleOpen", listMenu.style)
+                    env.onPrint?.let { print ->
+                        item(tr("Print the shopping list"), "printShop") {
+                            val toBuy = runCatching { node.shopping(list.id) }.getOrDefault(emptyList()).filter { it.doneMs == 0uL }
+                            print(list.name, shopHtml(list.name, toBuy))
+                        }
+                    }
                     env.onExport?.let { ex ->
                         item(tr("Export the recipes (JSON, not encrypted)"), "exportJson") {
                             runCatching { ex(com.jurisgames.olla.core.exportFileStem("Olla " + list.name + " " + java.time.LocalDate.now()) + ".json", "application/json", node.recipesExportJson(list.id).toByteArray(Charsets.UTF_8)) }
@@ -456,7 +464,9 @@ private fun RecipesTab(env: Env, list: ListItem, accent: Color, onOpen: (String)
             OutlinedTextField(q, { q = it }, singleLine = true, placeholder = { Text(tr("Search recipes or ingredients")) }, leadingIcon = { Icon(Ic.Search, null) },
                 trailingIcon = { if (q.isNotEmpty()) IconButton(onClick = { q = "" }) { Icon(Ic.Close, tr("Clear")) } },
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp).focusRequester(findFocus).testTag("recipeSearch"))
-            if (tags.isNotEmpty()) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (tags.isNotEmpty() || tag.isNotEmpty()) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                // a picked tag that is gone (or past the first 20) keeps its chip, so the filter can be let go
+                if (tag.isNotEmpty() && tags.take(20).none { it.tag == tag }) FilterChip(true, { tag = "" }, label = { Text("#" + tag, maxLines = 1) }, modifier = Modifier.testTag("tag-" + tag))
                 for (t in tags.take(20)) FilterChip(tag == t.tag, { tag = if (tag == t.tag) "" else t.tag }, label = { Text("#" + t.tag, maxLines = 1) }, modifier = Modifier.testTag("tag-" + t.tag))
             }
             if (shown.isEmpty()) Text(tr("No recipe has those words."), Modifier.padding(24.dp).weight(1f).testTag("noRecipes"), color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -629,6 +639,12 @@ private fun RecipeView(env: Env, list: ListItem, r: RecipeItem, cooking: Boolean
     LaunchedEffect(doneSteps, haveIng) { CookTicks.keep(r.id, doneSteps, haveIng) }
     val current = steps.indices.firstOrNull { !steps[it].endsWith(":") && it !in doneSteps }
     if (cooking) DisposableEffect(Unit) { CookHooks.keepScreenOn?.invoke(true); onDispose { CookHooks.keepScreenOn?.invoke(false) } }
+    // after a tick, the next step comes up near the top, so wet hands don't have to scroll (U-O12)
+    val scroll = rememberScrollState()
+    val stepY = remember(r.id) { androidx.compose.runtime.mutableStateMapOf<Int, Int>() }
+    LaunchedEffect(current, cooking) {
+        if (cooking && doneSteps.isNotEmpty()) current?.let { stepY[it] }?.let { scroll.animateScrollTo((it - 160).coerceAtLeast(0)) }
+    }
     val big = if (cooking) 20.sp else MaterialTheme.typography.bodyLarge.fontSize
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -644,12 +660,15 @@ private fun RecipeView(env: Env, list: ListItem, r: RecipeItem, cooking: Boolean
                             share(recipeShareText(r, want))
                         }, modifier = Modifier.testTag("recipeShare"))
                     }
+                    env.onPrint?.let { print ->
+                        DropdownMenuItem(text = { Text(tr("Print")) }, onClick = { menuOpen = false; print(r.name, recipeHtml(r, want)) }, modifier = Modifier.testTag("recipePrint"))
+                    }
                     HorizontalDivider()
                     DropdownMenuItem(text = { Text(tr("Delete recipe"), color = MaterialTheme.colorScheme.error) }, onClick = { menuOpen = false; onDelete() }, modifier = Modifier.testTag("recipeDelete"))
                 }
             }
         }
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).widthIn(max = 760.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.weight(1f).verticalScroll(scroll).padding(horizontal = 16.dp).widthIn(max = 760.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val facts = if (r.mins > 0) minsText(r.mins) else ""
             if (facts.isNotEmpty() || r.tags.isNotEmpty()) Text(listOf(facts, r.tags.joinToString(" ") { "#$it" }).filter { it.isNotEmpty() }.joinToString("  "),
                 color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("recipeFacts"))
@@ -695,7 +714,7 @@ private fun RecipeView(env: Env, list: ListItem, r: RecipeItem, cooking: Boolean
                     else {
                         k++
                         val n = k
-                        if (cooking) Column(Modifier.fillMaxWidth().then(if (i == current) Modifier.background(MaterialTheme.colorScheme.primary.copy(alpha = 0.10f), MaterialTheme.shapes.small).testTag("stepNow") else Modifier)) {
+                        if (cooking) Column(Modifier.fillMaxWidth().onGloballyPositioned { stepY[i] = it.positionInParent().y.toInt() }.then(if (i == current) Modifier.background(MaterialTheme.colorScheme.primary.copy(alpha = 0.10f), MaterialTheme.shapes.small).testTag("stepNow") else Modifier)) {
                             Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(i in doneSteps, role = Role.Checkbox) { doneSteps = if (it) doneSteps + i else doneSteps - i }
                                 .padding(vertical = 6.dp).testTag("step-$i"), verticalAlignment = Alignment.Top) {
                                 Checkbox(i in doneSteps, null)
@@ -751,9 +770,18 @@ private fun WeekTab(env: Env, list: ListItem, accent: Color, say: (String) -> Un
         }
         if (start != thisWeek) TextButton(onClick = { start = thisWeek }, modifier = Modifier.align(Alignment.CenterHorizontally).testTag("weekNow")) { Text(tr("Back to this week")) }
         if (meals.isNotEmpty()) ReminderOffer(env)
+        // on this week, the days already gone wait behind one button, so today is at the top (U-O22)
+        var showPast by remember(start) { mutableStateOf(false) }
+        val pastDays = if (start == thisWeek) (0 until 7).map { com.jurisgames.olla.core.addDays(start, it.toLong()) }.filter { it < today() } else emptyList()
         LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("week")) {
+            if (pastDays.isNotEmpty()) item(key = "past") {
+                TextButton(onClick = { showPast = !showPast }, modifier = Modifier.padding(start = 4.dp).heightIn(min = 48.dp).testTag("pastDays")) {
+                    Text(if (showPast) tr("Hide earlier days") else if (pastDays.size == 1) tr("Show yesterday") else tr("Show earlier days ({n})", "n" to pastDays.size))
+                }
+            }
             for (k in 0 until 7) {
                 val day = com.jurisgames.olla.core.addDays(start, k.toLong())
+                if (day in pastDays && !showPast) continue
                 val todays = meals.filter { it.day == day }
                 item(key = "d$day") {
                     Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -922,16 +950,25 @@ private fun ShopTab(env: Env, list: ListItem, items: List<ShopItem>, say: (Strin
         if (items.isEmpty()) {
             Text(tr("Nothing to buy. Add things here, or from a recipe or the week's plan."), Modifier.padding(24.dp).weight(1f).testTag("emptyShop"), color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("shop")) {
-            items(toBuy, key = { it.id }) { x -> ShopRow(x, forWhat(x), done = x.doneMs != 0uL, onEdit = { renaming = x }, onTick = {
-                val now = x.doneMs == 0uL
-                runCatching { node.tickItem(list.id, x.id, now) }
-                lingering = if (now) lingering + x.id else lingering - x.id
-                env.changed()
-            }, onRemove = {
-                runCatching { node.deleteItem(list.id, x.id) }
-                env.changed()
-                undoable(tr("Removed {name}", "name" to x.name)) { node.restoreItems(list.id, listOf(x)) }
-            }) }
+            // by aisle, in the order a shop is walked; headings only when there are two or more (U-O17)
+            val order = AISLES.map { it.first } + "Everything else"
+            val groups = toBuy.groupBy { aisleOf(it.name) }.toList().sortedBy { order.indexOf(it.first) }
+            for ((aisle, rows) in groups) {
+                if (groups.size > 1) item(key = "aisle-$aisle") {
+                    Text(tr(aisle), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 16.dp, top = 10.dp, bottom = 2.dp).semantics { heading() }.testTag("aisle-$aisle"))
+                }
+                items(rows, key = { it.id }) { x -> ShopRow(x, forWhat(x), done = x.doneMs != 0uL, onEdit = { renaming = x }, onTick = {
+                    val now = x.doneMs == 0uL
+                    runCatching { node.tickItem(list.id, x.id, now) }
+                    lingering = if (now) lingering + x.id else lingering - x.id
+                    env.changed()
+                }, onRemove = {
+                    runCatching { node.deleteItem(list.id, x.id) }
+                    env.changed()
+                    undoable(tr("Removed {name}", "name" to x.name)) { node.restoreItems(list.id, listOf(x)) }
+                }) }
+            }
             if (ticked.isNotEmpty()) item(key = "ticked") {
                 Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(if (ticked.size == 1) tr("In the cart: 1") else tr("In the cart: {n}", "n" to ticked.size), style = MaterialTheme.typography.labelLarge,
@@ -1071,6 +1108,78 @@ fun scaledLines(r: RecipeItem, base: Long, want: Long): List<String> =
 fun scaleLine(line: String, base: Long, want: Long): String {
     val out = com.jurisgames.olla.core.scaleIngredient(line, base, want)
     return if (Lang.spanish && out != line) out.replaceFirst(Regex("""^(\d+)\.(\d+)"""), "$1,$2") else out
+}
+
+/**
+ * The part of the shop a list line is in, in the order most shops are walked (U-O17): a word that starts with one of
+ * the keys ("tomat" finds tomato, tomates). Meat is checked before bakery so "panceta" isn't bread. English and Spanish.
+ */
+val AISLES: List<Pair<String, List<String>>> = listOf(
+    "Meat and fish" to listOf("pollo", "chicken", "carne", "beef", "meat", "cerdo", "pork", "bondiola", "jamon", "ham", "panceta", "bacon", "chorizo",
+        "salchich", "sausage", "pescad", "fish", "atun", "tuna", "salmon", "merluza", "milanes", "pechuga", "breast", "mince", "picada", "lomo", "asado", "vacio", "shrimp", "langostin"),
+    "Fruit and vegetables" to listOf("tomat", "cebolla", "onion", "papa", "potato", "zanahoria", "carrot", "lechuga", "lettuce", "ajo", "garlic", "pimiento",
+        "morron", "pepper", "zapallo", "squash", "pumpkin", "calabaza", "zucchini", "zapallito", "berenjena", "eggplant", "espinaca", "spinach", "acelga", "apio", "celery", "brocoli", "broccoli",
+        "manzana", "apple", "banana", "naranja", "orange", "limon", "lemon", "lime", "frutill", "strawberr", "palta", "avocado", "perejil", "parsley", "cilantro", "albahaca", "basil",
+        "puerro", "leek", "choclo", "corn", "pepino", "cucumber", "batata", "champi", "mushroom", "hongo", "uva", "grape", "pera", "pear", "durazno", "peach", "kiwi", "fruta", "fruit", "verdura", "vegetable", "jengibre", "ginger"),
+    "Bread" to listOf("pan", "bread", "baguette", "medialuna", "croissant", "facturas", "tortilla", "tapas", "pita", "bun", "roll"),
+    "Dairy and eggs" to listOf("leche", "milk", "queso", "cheese", "manteca", "butter", "yogur", "yogurt", "crema", "cream", "huevo", "egg", "ricota", "ricotta", "mozzarella", "muzzarella", "parmesano", "parmesan"),
+    "Frozen" to listOf("congelad", "frozen", "helado", "ice"),
+    "Pantry" to listOf("arroz", "rice", "fideo", "pasta", "spaghetti", "harina", "flour", "azucar", "sugar", "sal", "salt", "aceite", "oil", "vinagre", "vinegar",
+        "lenteja", "lentil", "garbanzo", "chickpea", "poroto", "bean", "lata", "can", "pure", "salsa", "sauce", "caldo", "stock", "broth", "especia", "spice", "pimienta", "comino", "cumin",
+        "oregano", "pimenton", "paprika", "canela", "cinnamon", "cafe", "coffee", "te", "tea", "yerba", "galletit", "cookie", "cracker", "mermelada", "jam", "miel", "honey", "chocolate",
+        "cacao", "avena", "oat", "polenta", "levadura", "yeast", "polvo", "powder", "mayonesa", "mayo", "mostaza", "mustard", "ketchup", "soja", "soy", "nuez", "nut", "almendra", "almond", "mani", "peanut"),
+)
+
+/** Which aisle (one of `AISLES`' names) a list line is in; "Everything else" when no word says. */
+fun aisleOf(line: String): String {
+    val words = java.text.Normalizer.normalize(line.lowercase(), java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "")
+        .split(Regex("[^a-z]+")).filter { it.length >= 2 }
+    // the way it's sold wins over what it is: "frozen peas", "2 latas de tomate", "pure de tomate"
+    if (words.any { it.startsWith("congelad") || it == "frozen" }) return "Frozen"
+    if (words.any { w -> listOf("lata", "enlatad", "canned", "pure", "salsa", "sauce", "paste", "extracto", "caldo", "stock").any { w.startsWith(it) } || w == "can" || w == "cans" }) return "Pantry"
+    for ((aisle, keys) in AISLES) if (words.any { w -> keys.any { k -> w.startsWith(k) && (k.length >= 4 || w.length <= k.length + 2) } }) return aisle
+    return "Everything else"
+}
+
+private fun esc(s: String) = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
+// Swing's HTML view (desktop) knows little CSS: plain sizes, no flex; Android's WebView reads the same page
+private const val PAGE_STYLE = "<style>body{font-family:sans-serif;font-size:13px}h1{font-size:20px}h2{font-size:15px;margin:14px 0 4px}" +
+    "ul{margin:0 0 0 18px;padding:0}li{margin:2px 0}ol li{margin:6px 0}.facts{color:#555}.box{font-family:monospace}</style>"
+
+/** A recipe as a page to print, for the servings on screen (U-O21): name, facts, ingredients scaled, numbered steps, notes. */
+fun recipeHtml(r: RecipeItem, want: Long): String {
+    val base = if (r.serves > 0) r.serves else 1L
+    val sb = StringBuilder("<html><head><meta charset=\"utf-8\">$PAGE_STYLE</head><body><h1>").append(esc(r.name)).append("</h1>")
+    val facts = listOfNotNull(if (r.serves > 0) servesText(want) else if (want > 1) "$want×" else null, r.mins.takeIf { it > 0 }?.let(::minsText)).joinToString(" · ")
+    if (facts.isNotEmpty()) sb.append("<p class=\"facts\">").append(esc(facts)).append("</p>")
+    val ing = r.ingredients.lines().map { it.trim().trimStart('-', '*', '•', ' ') }.filter { it.isNotEmpty() }
+    if (ing.isNotEmpty()) {
+        sb.append("<h2>").append(esc(tr("Ingredients"))).append("</h2><ul>")
+        for (l in ing) if (l.endsWith(":")) sb.append("</ul><p><b>").append(esc(l)).append("</b></p><ul>") else sb.append("<li>").append(esc(scaleLine(l, base, want))).append("</li>")
+        sb.append("</ul>")
+    }
+    val steps = r.steps.lines().map { it.trim() }.filter { it.isNotEmpty() }
+    if (steps.isNotEmpty()) {
+        sb.append("<h2>").append(esc(tr("Steps"))).append("</h2><ol>")
+        for (s in steps) if (s.endsWith(":")) sb.append("</ol><p><b>").append(esc(s)).append("</b></p><ol>") else sb.append("<li>").append(esc(s)).append("</li>")
+        sb.append("</ol>")
+    }
+    if (r.notes.isNotBlank()) sb.append("<h2>").append(esc(tr("Notes"))).append("</h2><p>").append(esc(r.notes).replace("\n", "<br>")).append("</p>")
+    if (r.source.isNotBlank()) sb.append("<p class=\"facts\">").append(esc(r.source)).append("</p>")
+    return sb.append("</body></html>").toString()
+}
+
+/** What's still to buy as a page to print, by aisle, a box to tick by hand on each line (U-O21). */
+fun shopHtml(listName: String, toBuy: List<ShopItem>): String {
+    val sb = StringBuilder("<html><head><meta charset=\"utf-8\">$PAGE_STYLE</head><body><h1>").append(esc(tr("Shopping list"))).append(" · ").append(esc(listName)).append("</h1>")
+    val order = AISLES.map { it.first } + "Everything else"
+    val groups = toBuy.groupBy { aisleOf(it.name) }.toList().sortedBy { order.indexOf(it.first) }
+    for ((aisle, rows) in groups) {
+        if (groups.size > 1) sb.append("<h2>").append(esc(tr(aisle))).append("</h2>")
+        for (x in rows) sb.append("<p><span class=\"box\">[&nbsp;&nbsp;]</span> ").append(esc(x.name)).append("</p>")
+    }
+    if (toBuy.isEmpty()) sb.append("<p>").append(esc(tr("Nothing to buy. Add things here, or from a recipe or the week's plan."))).append("</p>")
+    return sb.append("</body></html>").toString()
 }
 
 /** The recipe as text to send, for the servings on screen (U-O4). */
