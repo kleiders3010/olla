@@ -47,6 +47,7 @@ val CORE_WORDS: Map<String?, String> = mapOf(
     "This is a device link code, not an invite. Open ☰ › Link to my other device." to "That is a link code for your own devices: type it with Enter a link code, on the first screen or in the menu.", // built: the engine's message, matched in userError
     "This is an invite to a kitchen, not a device link. Open ☰ › Join the family's kitchen." to "That is an invite to a kitchen: open it with Join the family's kitchen, on the first screen or in the menu.", // built: the engine's message, matched in userError
     "This isn't an Olla backup file." to "This isn't an Olla backup file.", // built: the engine's message, matched in userError
+    "someone already joined, so it stays shared" to "Someone already joined, so the kitchen stays shared.", // built: the engine's message (unshare_list), matched in userError
 )
 
 /** Day and month names without the trailing dot some languages put on short forms ("vie." -> "vie"). */
@@ -75,6 +76,10 @@ val ES: Map<String, String> = mapOf(
     "Undo someone's changes…" to "Deshacer cambios de alguien…",
     "Invite made. Waiting for someone to join." to "Invitación creada. Esperando que alguien se una.",
     "Show invite" to "Ver invitación",
+    "Stop sharing" to "Dejar de compartir",
+    "{name} is on this device only again. The invite no longer opens it." to "{name}: otra vez solo en este dispositivo. La invitación ya no la abre.",
+    "Couldn't stop sharing" to "No se pudo dejar de compartir",
+    "Someone already joined, so the kitchen stays shared." to "Alguien ya se unió, así que la cocina queda compartida.",
     "Delete {name} for everyone?" to "¿Borrar {name} para todos?",
     "Delete for everyone" to "Borrar para todos",
     "Someone" to "Alguien",
@@ -492,7 +497,7 @@ val ES: Map<String, String> = mapOf(
     "Put it on lists again" to "Volver a ponerlo en las listas",
     "Always at home: never add it" to "Siempre hay en casa: no agregarlo nunca",
     "Share “{name}” with your family?" to "¿Compartir “{name}” con tu familia?",
-    "The people you invite see and change the recipes, the week's plan and the shopping list from their own phones. No account. Once shared, the kitchen stays shared." to "Las personas que invites ven y cambian las recetas, el plan de la semana y la lista de compras desde sus teléfonos. Sin cuenta. Una vez compartida, la cocina queda compartida.",
+    "The people you invite see and change the recipes, the week's plan and the shopping list from their own phones. No account. Until someone joins, you can stop sharing; after that the kitchen stays shared." to "Las personas que invites ven y cambian las recetas, el plan de la semana y la lista de compras desde sus teléfonos. Sin cuenta. Hasta que alguien se una, podés dejar de compartirla; después la cocina queda compartida.",
     "Create invite" to "Crear invitación",
     "Add a backup's recipes?" to "¿Agregar las recetas de una copia?",
     "This device already has a kitchen. Restoring adds the backup's recipes to it. The backup's week plans and shopping lists aren't added, and a shared kitchen is joined again with an invite." to "Este dispositivo ya tiene una cocina. Restaurar le agrega las recetas de la copia. Los planes de la semana y las listas de compras de la copia no se agregan, y a una cocina compartida se vuelve a entrar con una invitación.",

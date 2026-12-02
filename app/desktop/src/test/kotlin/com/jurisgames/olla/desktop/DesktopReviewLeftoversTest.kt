@@ -155,4 +155,23 @@ class DesktopReviewLeftoversTest {
         rule.onNodeWithTag("pastDays").performClick()
         waitTag("day-${gone.first()}")
     }
+
+    @Test
+    fun sharingCanBeStoppedUntilSomeoneJoins() {
+        // U-O8: while nobody has joined, Stop sharing puts the kitchen back on this device alone, recipes kept
+        val n = node()
+        val l = n.createList(null, "Ours")
+        n.setRecipe(l.id, null, RecipeDraft("Soup", 2, 30, "2 huevos", "Boil.", emptyList(), "", ""))
+        val shared = n.shareList(l.id)
+        check(n.groups().find { it.id == shared.groupId }?.personal == false) { "shared first" }
+        File(n.dataDir(), "ui-last-list").writeText(shared.id)
+        rule.setContent { OllaApp(n) }
+        waitTag("stopShare")
+        check(has("waitingJoin")) { "the waiting line shows" }
+        rule.onNodeWithTag("stopShare").performClick()
+        rule.waitUntil(5_000) { !has("waitingJoin") }
+        val now = n.lists().single { it.name == "Ours" }
+        check(n.groups().find { it.id == now.groupId }?.personal == true) { "back in the personal group" }
+        check(n.recipes(now.id).map { it.name } == listOf("Soup")) { "recipes kept: ${n.recipes(now.id)}" }
+    }
 }
